@@ -1,10 +1,10 @@
-# Quoteleaf
+# Quotetick
 
 Write a quote with options, send it as one HTML file, and let your client pick what they want.
 
-**[Open the editor](https://ragnar-lothbrok.github.io/quoteleaf/)** · **[See a sample quote](https://ragnar-lothbrok.github.io/quoteleaf/sample-quote.html)**
+**[Open the editor](https://ragnar-lothbrok.github.io/quotetick/)** · **[See a sample quote](https://ragnar-lothbrok.github.io/quotetick/sample-quote.html)**
 
-Quoteleaf is for freelancers and small agencies. There is no account and no server. Your drafts stay in your browser, and the file you send works offline.
+Quotetick is for freelancers and small agencies. There is no account and no server. Your drafts stay in your browser, and the file you send works offline.
 
 ## Quick start
 
@@ -12,7 +12,7 @@ Quoteleaf is for freelancers and small agencies. There is no account and no serv
 2. Fill in your business, the client, the scope and the prices. The preview shows what the client will see.
 3. Choose **Download quote** and send the HTML file to your client, or put it on any web host.
 4. The client opens it, picks a package, ticks add-ons and sees the total change. They can print it, save it as a PDF, or copy a short acceptance summary to send back.
-5. Paste that summary into **Check an acceptance**. Quoteleaf compares it with the copy you downloaded.
+5. Paste that summary into **Check an acceptance**. Quotetick compares it with the copy you downloaded.
 
 Some email services block HTML attachments, and some phone mail apps show them without running scripts. The client can then still read the quote, but not change the options. If that happens, ask them to open the file in a browser, or send a link to it instead.
 
@@ -39,7 +39,7 @@ You can save a draft as JSON and import it on another computer. You can also imp
 
 ## How tax works
 
-**You enter the tax rate on each item.** Quoteleaf does not suggest rates, HSN/SAC codes or a place of supply, and it does not check that yours are right. The rates and codes in the sample are only examples.
+**You enter the tax rate on each item.** Quotetick does not suggest rates, HSN/SAC codes or a place of supply, and it does not check that yours are right. The rates and codes in the sample are only examples.
 
 With GST switched on, the split follows your state and the place of supply:
 
@@ -101,13 +101,13 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 ## Privacy and safety
 
 - The editor and the exported quote make no network requests of their own. A browser content security policy in both pages blocks them.
-- Text you type is escaped before it goes into the file, and the policy lets only Quoteleaf's own script run. The tests put script injection attempts in every text field.
+- Text you type is escaped before it goes into the file, and the policy lets only Quotetick's own script run. The tests put script injection attempts in every text field.
 - Drafts sit unencrypted in this browser's storage. Clearing site data deletes them, so save a JSON copy of anything you need.
 - An exported quote contains everything in it as readable text. Anyone with the file can read it.
 
 ## Limits
 
-- A quote is not a tax invoice, and Quoteleaf does not make invoices.
+- A quote is not a tax invoice, and Quotetick does not make invoices.
 - This is not tax or legal advice. Ask an accountant if you are unsure about a rate, a place of supply or your registration.
 - Prices are before tax. Tax-inclusive prices, cess, reverse charge and the composition scheme are not handled.
 - There is one group of packages per quote, and clients cannot change quantities.

@@ -5,7 +5,7 @@ import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
 
 export function startEditor(assets) {
-  const KEY = 'quoteleaf.v1';
+  const KEY = 'quotetick.v1';
   const byId = (id) => document.getElementById(id);
   const form = byId('form');
   const preview = byId('preview');
@@ -112,7 +112,7 @@ export function startEditor(assets) {
         ${gst && html`${select('Place of supply', 'tax.placeOfSupply', stateOptions([[OUTSIDE_INDIA, 'Outside India (96)']]), 'w6')}${check('Use IGST even within one state (for example, a supply to an SEZ unit)', 'tax.forceInter')}`}
         ${q.tax.mode === 'single' && field('Name of the tax', 'tax.label', { max: 30 })}
         ${check('Round the total to a whole ' + CURRENCIES[q.currency].major[0].toLowerCase(), 'roundTotal')}</div>
-        ${q.tax.mode !== 'none' && html`<p class="hint">You enter the rate on each item. Quoteleaf does not know which rate or place of supply is right for your work.</p>`}</section>
+        ${q.tax.mode !== 'none' && html`<p class="hint">You enter the rate on each item. Quotetick does not know which rate or place of supply is right for your work.</p>`}</section>
       <section><h2>Scope</h2><div class="grid">${area('What you will do', 'scope', 8, 'Leave a blank line between paragraphs. Start a line with "- " for a bullet.')}</div></section>
       ${group('fixed', 'Included items', 'Add an item', '')}
       ${group('package', 'Packages', 'Add a package', 'The client picks exactly one of these.', html`<div class="grid">${field('Heading', 'packageTitle', { cls: 'w6' })}</div>`)}
@@ -308,9 +308,9 @@ export function startEditor(assets) {
       if (/^\s*</.test(body)) body = new DOMParser().parseFromString(body, 'text/html').getElementById('quote-data').textContent;
       let data = JSON.parse(body);
       if (data && data.quote) data = data.quote;
-      if (!data || data.format !== 'quoteleaf') throw new Error('format');
+      if (!data || data.format !== 'quotetick') throw new Error('format');
       addDraft(data); say(`Imported ${file.name} as a new draft.`); redraw();
-    } catch { say('That file is not a Quoteleaf draft or quote.', true); }
+    } catch { say('That file is not a Quotetick draft or quote.', true); }
   });
   window.addEventListener('pagehide', () => save());
 

@@ -222,7 +222,7 @@ export function normalizeQuote(raw) {
   }
   const dtype = oneOf(disc.type, ['none', 'percent', 'amount'], 'none');
   return {
-    format: 'quoteleaf', version: 1,
+    format: 'quotetick', version: 1,
     number: text(r.number, 60), title: text(r.title), date: isoDate(r.date), validUntil: isoDate(r.validUntil),
     currency: Object.hasOwn(CURRENCIES, r.currency) ? r.currency : 'INR',
     accent: /^#[0-9a-f]{6}$/i.test(r.accent) ? r.accent.toLowerCase() : '#1f6f54',
@@ -425,14 +425,14 @@ export function buildAcceptance(q, sel, { name = '', note = '', when = '' } = {}
   if (one(name)) out.push(`Accepted by: ${one(name)}`);
   if (when) out.push(`Date: ${when}`);
   if (one(note)) out.push(`Note: ${one(note)}`);
-  out.push(`Check code: QL1/${quoteChecksum(q)}/${sel.package || '-'}/${sel.addons.join('+') || '-'}/${t.total}`);
+  out.push(`Check code: QT1/${quoteChecksum(q)}/${sel.package || '-'}/${sel.addons.join('+') || '-'}/${t.total}`);
   return out.join('\n');
 }
 
 /** Read the check code out of a pasted summary, even if an email client quoted or wrapped it. */
 export function parseAcceptance(pasted) {
   const flat = String(pasted ?? '').replace(/^[>\s]+/gm, '').replace(/\s+/g, '');
-  const m = /QL1\/([0-9a-f]{4}(?:-[0-9a-f]{4}){3})\/([a-z0-9]+|-)\/([a-z0-9+]+|-)\/(\d{1,16})/.exec(flat);
+  const m = /QT1\/([0-9a-f]{4}(?:-[0-9a-f]{4}){3})\/([a-z0-9]+|-)\/([a-z0-9+]+|-)\/(\d{1,16})/.exec(flat);
   if (!m) return null;
   return { checksum: m[1], package: m[2] === '-' ? '' : m[2], addons: m[3] === '-' ? [] : m[3].split('+'), total: Number(m[4]) };
 }
