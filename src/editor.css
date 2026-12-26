@@ -86,5 +86,7 @@ dialog p { margin: 0 0 12px; }
 @media (max-width: 480px) {
   .bar-actions button, .menu summary { padding: 6px 10px; font-size: 14px; }
   .grid > .w2 { grid-column: span 3; }
+  .grid > .w4 { grid-column: span 6; }
+  .bar-actions .primary { flex: 1 0 100%; min-height: 44px; }
 }
 @media print { .bar, .tabs, #status, #form, .preview-head, .foot { display: none !important; } .work { display: block; padding: 0; } .work .preview { display: block !important; } #preview { max-height: none; overflow: visible; border: 0; } body { background: #fff; } }

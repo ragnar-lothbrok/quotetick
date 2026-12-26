@@ -336,6 +336,8 @@ export function findIssues(q) {
     const p = q.milestones.reduce((s, m) => s + m.percent, 0);
     if (p !== 10000) errors.push(`Payment milestones add up to ${formatPercent(p)}. They need to add up to 100%.`);
   }
+  const untaxed = q.tax.mode === 'none' ? 0 : q.items.filter((i) => i.rate === 0).length;
+  if (untaxed) warnings.push(`${untaxed === 1 ? 'One item has' : untaxed + ' items have'} a tax rate of 0%. Check that this is what you want.`);
   if (q.tax.mode === 'gst') {
     if (!q.from.state) errors.push('Choose your state, so the GST split can be worked out.');
     if (!q.tax.placeOfSupply) errors.push('Choose the place of supply, so the GST split can be worked out.');

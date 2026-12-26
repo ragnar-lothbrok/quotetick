@@ -182,6 +182,12 @@ test('warns about a GSTIN that does not fit the state', () => {
   assert.ok(findIssues(normalizeQuote(s)).warnings.some((w) => w.includes('Maharashtra')));
 });
 
+test('warns when tax is on but an item has no rate', () => {
+  const zero = [{ name: 'x', price: 100 }];
+  assert.ok(findIssues(quote({ items: zero })).warnings.some((w) => w.includes('0%')));
+  assert.ok(!findIssues(quote({ items: zero, tax: { mode: 'none' } })).warnings.some((w) => w.includes('0%')));
+});
+
 test('normalising survives junk and is stable', () => {
   for (const junk of [null, 1, 'x', [], { items: 'no' }, { items: [null, 3, { price: -1, qty: 1.5, rate: 1e9 }] }, { from: [], tax: { placeOfSupply: 'constructor' }, currency: '__proto__' }]) {
     const q = normalizeQuote(junk);
