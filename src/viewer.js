@@ -1,0 +1,58 @@
+import { normalizeQuote, defaultSelection, buildAcceptance, quoteChecksum } from './core.js';
+import { renderQuote, renderFigures, readableOn, showDate } from './render.js';
+
+const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+/** Put a live quote inside `root` (an element or a shadow root). */
+export function mountQuote(root, q, { expectedChecksum = '' } = {}) {
+  root.innerHTML = String(renderQuote(q));
+  const $ = (name) => root.querySelector(`[data-ql="${name}"]`);
+  const article = root.querySelector('.ql');
+  article.style.setProperty('--accent', q.accent);
+  article.style.setProperty('--on-accent', readableOn(q.accent));
+
+  const notices = [];
+  if (expectedChecksum && expectedChecksum !== quoteChecksum(q)) notices.push('The contents of this file have changed since it was exported. Ask the sender for a fresh copy before you rely on it.');
+  if (q.validUntil && q.validUntil < localToday()) notices.push(`This quote was valid until ${showDate(q.validUntil)}. Ask the sender whether it still stands.`);
+  $('notice').textContent = notices.join(' ');
+
+  const selection = () => ({
+    package: root.querySelector('input[name="ql-package"]:checked')?.value || '',
+    addons: [...root.querySelectorAll('input[name="ql-addon"]:checked')].map((e) => e.value),
+  });
+  const summary = $('summary');
+  const refresh = () => {
+    summary.value = buildAcceptance(q, selection(), { name: $('name').value, note: $('note').value, when: showDate(localToday()) });
+    if (/^[^\s@?&,;:<>"]+@[^\s@?&,;:<>"]+$/.test(q.from.email)) {
+      const subject = `Acceptance of quote ${q.number}`;
+      $('mail').href = `mailto:${encodeURIComponent(q.from.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary.value.replace(/\n/g, '\r\n'))}`;
+      $('mail').hidden = false;
+    }
+  };
+  $('accept').hidden = false;
+  refresh();
+
+  article.addEventListener('change', (e) => {
+    if (!/^ql-(package|addon)$/.test(e.target.name)) return;
+    $('figures').innerHTML = String(renderFigures(q, selection()));
+    refresh();
+  });
+  article.addEventListener('input', (e) => { if (e.target === $('name') || e.target === $('note')) refresh(); });
+  $('print').addEventListener('click', () => window.print());
+  $('copy').addEventListener('click', async () => {
+    let done = false;
+    try { await navigator.clipboard.writeText(summary.value); done = true; } catch {
+      // Some browsers block the clipboard API for files opened from disk.
+      summary.focus(); summary.select();
+      try { done = document.execCommand('copy'); } catch { /* handled below */ }
+    }
+    $('copied').textContent = done ? 'Copied. Paste it into an email or message to the sender.' : 'Copying was blocked. The text is selected, so copy it by hand.';
+    if (!done) { summary.focus(); summary.select(); }
+  });
+}
+
+/** Entry point for an exported file. */
+export function bootQuoteFile() {
+  const data = JSON.parse(document.getElementById('quote-data').textContent);
+  mountQuote(document.getElementById('quote'), normalizeQuote(data.quote), { expectedChecksum: String(data.checksum || 'missing') });
+}

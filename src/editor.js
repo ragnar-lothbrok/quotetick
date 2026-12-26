@@ -1,0 +1,318 @@
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, verifyAcceptance, parseAcceptance } from './core.js';
+import { html } from './render.js';
+import { mountQuote } from './viewer.js';
+import { buildQuoteFile, fileName } from './export.js';
+import { sampleQuote } from './sample.js';
+
+export function startEditor(assets) {
+  const KEY = 'quoteleaf.v1';
+  const byId = (id) => document.getElementById(id);
+  const form = byId('form');
+  const preview = byId('preview');
+  const shadow = preview.attachShadow({ mode: 'open' });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(assets.css);
+  shadow.adoptedStyleSheets = [sheet];
+  const page = document.createElement('div');
+  shadow.append(page);
+
+  let store = { current: '', drafts: {}, sent: [] };
+  let q;
+
+  // ---------- storage ----------
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && typeof s === 'object') {
+        for (const [id, d] of Object.entries(s.drafts || {})) if (/^d[a-z0-9]+$/.test(id)) store.drafts[id] = normalizeQuote(d);
+        store.sent = (Array.isArray(s.sent) ? s.sent : []).map((x) => normalizeQuote(x));
+        store.current = s.current;
+      }
+    } catch { say('Saved drafts could not be read, so this is a fresh start.', true); }
+    if (!store.drafts[store.current]) store.current = Object.keys(store.drafts)[0] || '';
+    if (!store.current) addDraft(sampleQuote());
+    q = store.drafts[store.current];
+  }
+  function save() {
+    store.drafts[store.current] = q;
+    try { localStorage.setItem(KEY, JSON.stringify(store)); return true; } catch {
+      say('This browser could not save the draft. Use More, then Save draft as JSON, to keep a copy.', true);
+      return false;
+    }
+  }
+  function addDraft(raw) {
+    let id;
+    do { id = 'd' + Math.random().toString(36).slice(2, 9); } while (store.drafts[id]);
+    store.drafts[id] = normalizeQuote(raw);
+    store.current = id;
+    q = store.drafts[id];
+  }
+  function say(message, bad = false) {
+    byId('status').textContent = message;
+    byId('status').className = bad ? 'bad' : '';
+  }
+  const localIso = (days = 0) => { const d = new Date(); d.setDate(d.getDate() + days); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const blank = () => ({
+    date: localIso(), validUntil: localIso(15), currency: q?.currency || 'INR', from: q?.from, logo: q?.logo, accent: q?.accent,
+    tax: { ...q?.tax, placeOfSupply: '', forceInter: false }, items: [{ kind: 'fixed' }], milestones: [], terms: q?.terms, roundTotal: q?.roundTotal,
+  });
+
+  // ---------- form ----------
+  const digits = () => CURRENCIES[q.currency].digits;
+  const scale = { money: () => digits(), qty: () => 3, pct: () => 2 };
+  const cap = { money: LIMITS.money, qty: LIMITS.qty, pct: 10000 };
+  const get = (path) => path.split('.').reduce((o, k) => o[k], q);
+  const set = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], q)[last] = v; };
+
+  const field = (label, path, { cls = '', type = 'text', hint = '', max = 300 } = {}) => html`<label class="${cls}">${label}<input type="${type}" data-p="${path}" value="${get(path)}" maxlength="${max}">${hint && html`<span class="hint">${hint}</span>`}</label>`;
+  const number = (label, path, kind, cls = 'w2') => html`<label class="${cls}">${label}<input type="text" inputmode="decimal" class="num" data-p="${path}" data-n="${kind}" value="${unscale(get(path), scale[kind]())}"></label>`;
+  const area = (label, path, rows, hint = '') => html`<label class="w6">${label}<textarea data-p="${path}" rows="${rows}">${'\n'}${get(path)}</textarea>${hint && html`<span class="hint">${hint}</span>`}</label>`;
+  const select = (label, path, options, cls = '') => html`<label class="${cls}">${label}<select data-p="${path}">${options.map(([v, l]) => html`<option value="${v}"${get(path) === v && html` selected`}>${l}</option>`)}</select></label>`;
+  const check = (label, path) => html`<label class="check w6"><input type="checkbox" data-p="${path}"${get(path) && html` checked`}><span>${label}</span></label>`;
+  const stateOptions = (extra = []) => [['', 'Choose'], ...Object.entries(STATES).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => [c, `${n} (${c})`]), ...extra];
+
+  function partyFields(key, title, gst) {
+    return html`<section><h2>${title}</h2><div class="grid">
+      ${field(key === 'from' ? 'Business name' : 'Client name', key + '.name')}${field('Contact person', key + '.contact')}
+      ${field('Email', key + '.email', { type: 'email' })}${field('Phone', key + '.phone', { type: 'tel' })}
+      ${area('Address', key + '.address', 2)}
+      ${gst && select(key === 'from' ? 'Your state' : 'Client state', key + '.state', stateOptions())}
+      ${gst && field(key === 'from' ? 'Your GSTIN' : 'Client GSTIN (optional)', key + '.gstin', { max: 20 })}</div>
+      ${key === 'from' && html`<div class="grid"><div><label>Logo<input type="file" data-logo accept="image/png,image/jpeg,image/webp,image/gif"></label>${q.logo && html`<div class="logo"><img src="${q.logo}" alt="Current logo"><button type="button" data-act="remove-logo">Remove logo</button></div>`}</div>
+      <label>Accent colour<input type="color" data-p="accent" value="${q.accent}"></label></div>`}</section>`;
+  }
+
+  function itemFields(it, i) {
+    const p = `items.${i}.`;
+    const what = { fixed: 'item', addon: 'add-on', package: 'package' }[it.kind];
+    return html`<div class="item" data-item="${it.id}"><div class="grid">
+      ${field('Name', p + 'name', { cls: 'w4' })}
+      ${number('Price each', p + 'price', 'money')}
+      ${field('Description', p + 'detail', { cls: 'w6', max: 2000 })}
+      ${number('Quantity', p + 'qty', 'qty')}${field('Unit (optional)', p + 'unit', { cls: 'w2', max: 20 })}${number('Discount %', p + 'discount', 'pct')}
+      ${q.tax.mode !== 'none' && number('Tax rate %', p + 'rate', 'pct')}${q.tax.mode === 'gst' && field('HSN/SAC (optional)', p + 'code', { cls: 'w2', max: 12 })}</div>
+      <div class="item-foot">${it.kind === 'fixed' ? html`<span></span>` : html`<label class="check"><input type="checkbox" data-pick="${i}"${it.selected && html` checked`}><span>${it.kind === 'package' ? 'Selected to start with' : 'Ticked to start with'}</span></label>`}
+      <div><button type="button" data-act="up" data-i="${i}" aria-label="Move ${it.name || what} up">Move up</button><button type="button" data-act="remove-item" data-i="${i}" aria-label="Remove ${it.name || what}">Remove</button></div></div></div>`;
+  }
+
+  function group(kind, title, add, hint, extra = '') {
+    const rows = q.items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind);
+    return html`<section><h2>${title}</h2>${hint && html`<p class="hint">${hint}</p>`}${rows.length > 0 && extra}${rows.map(([it, i]) => itemFields(it, i))}
+      <div class="row-actions"><button type="button" data-act="add-item" data-kind="${kind}">${add}</button></div></section>`;
+  }
+
+  function renderForm() {
+    const active = document.activeElement?.dataset?.p;
+    const gst = q.tax.mode === 'gst';
+    form.innerHTML = String(html`<section class="issues" id="issues" aria-live="polite"></section>
+      <section><h2>Quote</h2><div class="grid">${field('Title', 'title', { cls: 'w4' })}${field('Quote number', 'number', { cls: 'w2', max: 60 })}
+        ${field('Date', 'date', { type: 'date', cls: 'w2' })}${field('Valid until', 'validUntil', { type: 'date', cls: 'w2' })}${select('Currency', 'currency', Object.keys(CURRENCIES).map((c) => [c, c]), 'w2')}</div></section>
+      ${partyFields('from', 'Your business', gst)}${partyFields('to', 'Client', gst)}
+      <section><h2>Tax</h2><div class="grid">${select('Tax type', 'tax.mode', [['gst', 'Indian GST'], ['single', 'VAT, sales tax or other single tax'], ['none', 'No tax']], 'w6')}
+        ${gst && html`${select('Place of supply', 'tax.placeOfSupply', stateOptions([[OUTSIDE_INDIA, 'Outside India (96)']]), 'w6')}${check('Use IGST even within one state (for example, a supply to an SEZ unit)', 'tax.forceInter')}`}
+        ${q.tax.mode === 'single' && field('Name of the tax', 'tax.label', { max: 30 })}
+        ${check('Round the total to a whole ' + CURRENCIES[q.currency].major[0].toLowerCase(), 'roundTotal')}</div>
+        ${q.tax.mode !== 'none' && html`<p class="hint">You enter the rate on each item. Quoteleaf does not know which rate or place of supply is right for your work.</p>`}</section>
+      <section><h2>Scope</h2><div class="grid">${area('What you will do', 'scope', 8, 'Leave a blank line between paragraphs. Start a line with "- " for a bullet.')}</div></section>
+      ${group('fixed', 'Included items', 'Add an item', '')}
+      ${group('package', 'Packages', 'Add a package', 'The client picks exactly one of these.', html`<div class="grid">${field('Heading', 'packageTitle', { cls: 'w6' })}</div>`)}
+      ${group('addon', 'Optional add-ons', 'Add an add-on', 'The client can tick any number of these.')}
+      <section><h2>Discount on the whole quote</h2><div class="grid">${select('Type', 'discount.type', [['none', 'No discount'], ['percent', 'Percentage'], ['amount', 'Fixed amount']], 'w2')}
+        ${q.discount.type !== 'none' && html`${number(q.discount.type === 'percent' ? 'Percent' : 'Amount', 'discount.value', q.discount.type === 'percent' ? 'pct' : 'money')}${field('Label', 'discount.label', { cls: 'w2', max: 80 })}`}</div>
+        ${q.discount.type !== 'none' && html`<p class="hint">Taken off before tax and shared across the chosen items by value.</p>`}</section>
+      <section><h2>Payment milestones</h2>${q.milestones.map((x, i) => html`<div class="item"><div class="grid">${field('Milestone', `milestones.${i}.name`, { cls: 'w2' })}${field('When', `milestones.${i}.due`, { cls: 'w2' })}${number('Share %', `milestones.${i}.percent`, 'pct')}</div>
+        <div class="item-foot"><span></span><div><button type="button" data-act="remove-milestone" data-i="${i}" aria-label="Remove ${x.name || 'milestone'}">Remove</button></div></div></div>`)}
+        <div class="row-actions"><button type="button" data-act="add-milestone">Add a milestone</button></div></section>
+      <section><h2>Terms</h2><div class="grid">${area('Terms', 'terms', 5)}</div></section>`);
+    if (active) form.querySelector(`[data-p="${CSS.escape(active)}"]`)?.focus();
+  }
+
+  function issues() {
+    const { errors, warnings } = findIssues(normalizeQuote(q));
+    const bad = form.querySelectorAll('[aria-invalid=true]').length;
+    if (bad) errors.unshift(`${bad === 1 ? 'One number' : bad + ' numbers'} could not be read. Look for the red field${bad === 1 ? '' : 's'}.`);
+    return { errors, warnings };
+  }
+  let timer;
+  function update(now = false) {
+    clearTimeout(timer);
+    const run = () => {
+      const clean = normalizeQuote(q);
+      const { errors, warnings } = issues();
+      byId('issues').innerHTML = String(errors.length + warnings.length === 0 ? html`<p>Ready to send.</p>` : html`<h2>${errors.length ? 'Before you send this' : 'Worth a look'}</h2><ul>${errors.map((e) => html`<li class="err">${e}</li>`)}${warnings.map((w) => html`<li>${w}</li>`)}</ul>`);
+      const top = preview.scrollTop;
+      mountQuote(page, clean);
+      preview.scrollTop = top;
+      drawDrafts();
+      save();
+    };
+    if (now) run(); else timer = setTimeout(run, 200);
+  }
+  function drawDrafts() {
+    byId('draft').innerHTML = String(html`${Object.entries(store.drafts).map(([id, d]) => html`<option value="${id}"${id === store.current && html` selected`}>${[d.number, d.to.name || d.title].filter(Boolean).join(' - ') || 'Untitled quote'}</option>`)}`);
+  }
+  const redraw = () => { renderForm(); update(true); };
+
+  // ---------- editing ----------
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.addEventListener('input', (e) => {
+    const el = e.target;
+    const path = el.dataset.p;
+    if (!path || el.tagName === 'SELECT') return;
+    if (el.dataset.n) {
+      const n = el.value.trim() === '' ? 0 : parseScaled(el.value, scale[el.dataset.n]());
+      const ok = n !== null && n <= cap[el.dataset.n];
+      el.setAttribute('aria-invalid', String(!ok));
+      if (ok) set(path, n);
+    } else set(path, el.type === 'checkbox' ? el.checked : el.value);
+    update();
+  });
+  form.addEventListener('change', async (e) => {
+    const el = e.target;
+    if (el.dataset.logo !== undefined) return readLogo(el.files[0]);
+    if (el.dataset.pick) {
+      const it = q.items[el.dataset.pick];
+      if (it.kind === 'package') q.items.forEach((x) => { if (x.kind === 'package') x.selected = x === it; });
+      else it.selected = el.checked;
+      return redraw();
+    }
+    if (el.tagName !== 'SELECT') return;
+    if (el.dataset.p === 'currency') {
+      // Prices are stored in minor units, so keep the typed figure when the number of decimals changes.
+      const change = CURRENCIES[el.value].digits - digits();
+      const conv = (n) => Math.min(LIMITS.money, change < 0 ? Math.round(n / 10 ** -change) : n * 10 ** change);
+      if (change) { q.items.forEach((it) => { it.price = conv(it.price); }); if (q.discount.type === 'amount') q.discount.value = conv(q.discount.value); }
+    }
+    if (el.dataset.p === 'discount.type') q.discount.value = 0;
+    set(el.dataset.p, el.value);
+    if (el.dataset.p === 'to.state' && !q.tax.placeOfSupply) q.tax.placeOfSupply = el.value;
+    redraw();
+  });
+  async function readLogo(file) {
+    if (!file) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 480 / bmp.width, 200 / bmp.height);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/png');
+      if (url.length > LIMITS.logo) throw new Error('large');
+      q.logo = url; say('Logo added.'); redraw();
+    } catch { say('That image could not be used. Try a PNG or JPEG.', true); }
+  }
+
+  // ---------- actions ----------
+  function download(name, type, content) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  function blocked() {
+    const { errors } = issues();
+    if (errors.length) { say('Not ready yet: ' + errors[0], true); show('edit'); byId('issues').scrollIntoView({ block: 'center' }); }
+    return errors.length > 0;
+  }
+  function show(view) {
+    document.querySelector('.work').dataset.show = view;
+    document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  }
+  const newId = (kind) => { const l = { fixed: 'f', package: 'p', addon: 'a' }[kind]; let n = 1; while (q.items.some((i) => i.id === l + n)) n++; return l + n; };
+
+  const actions = {
+    new() { addDraft(blank()); say('Started a new quote with your business details.'); redraw(); },
+    duplicate() { addDraft(q); say('Duplicated. You are editing the copy.'); redraw(); },
+    sample() { addDraft(sampleQuote()); say('Added the sample quote.'); redraw(); },
+    import() { byId('import-file').click(); },
+    'save-json'() { const c = normalizeQuote(q); download(fileName(c, 'json'), 'application/json', JSON.stringify(c, null, 2)); },
+    delete() { byId('confirm-text').textContent = `"${byId('draft').selectedOptions[0].textContent}" will be removed from this browser. This cannot be undone.`; byId('confirm').returnValue = ''; byId('confirm').showModal(); },
+    export() {
+      if (blocked()) return;
+      const c = normalizeQuote(q);
+      download(fileName(c, 'html'), 'text/html', buildQuoteFile(c, assets));
+      const sum = quoteChecksum(c);
+      store.sent = [c, ...store.sent.filter((x) => quoteChecksum(x) !== sum)].slice(0, 40);
+      if (save()) say(`Downloaded. Its checksum is ${sum}, and a copy is kept in this browser for checking the reply.`);
+    },
+    open() {
+      if (blocked()) return;
+      const url = URL.createObjectURL(new Blob([buildQuoteFile(q, assets)], { type: 'text/html' }));
+      window.open(url, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    },
+    verify() { byId('verdict').textContent = ''; byId('verify').showModal(); },
+    'run-verify'() {
+      const pasted = byId('pasted').value;
+      const code = parseAcceptance(pasted);
+      const sent = code && store.sent.find((x) => quoteChecksum(x) === code.checksum);
+      const copy = sent || normalizeQuote(q);
+      const r = verifyAcceptance(copy, pasted);
+      byId('verdict').innerHTML = String(r.ok
+        ? html`<strong class="good">This matches ${sent ? 'a quote you downloaded' : 'the draft that is open'}.</strong><p>${copy.number} for ${copy.to.name}: ${formatMoney(r.total, copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}</li>`)}</ul>`
+        : html`<strong class="bad">This does not match${code && !sent ? ' any quote downloaded from this browser, so it was compared with the open draft' : ''}.</strong><ul>${r.problems.map((x) => html`<li>${x}</li>`)}</ul>`);
+    },
+    'remove-logo'() { q.logo = ''; redraw(); },
+    'add-item'(b) {
+      const kind = b.dataset.kind;
+      const id = newId(kind);
+      const last = q.items.at(-1);
+      q.items.push(normalizeQuote({ items: [{ id, kind, rate: last ? last.rate : 0 }] }).items[0]);
+      if (kind === 'package') q.items.at(-1).selected = q.items.filter((i) => i.kind === kind).length === 1;
+      redraw();
+      form.querySelector(`[data-item="${id}"] input`).focus();
+    },
+    'remove-item'(b) { q.items.splice(Number(b.dataset.i), 1); q = store.drafts[store.current] = normalizeQuote(q); redraw(); },
+    up(b) {
+      const i = Number(b.dataset.i);
+      let j = i - 1;
+      while (j >= 0 && q.items[j].kind !== q.items[i].kind) j--;
+      if (j < 0) return;
+      [q.items[i], q.items[j]] = [q.items[j], q.items[i]];
+      redraw();
+      form.querySelector(`[data-act="up"][data-i="${j}"]`).focus();
+    },
+    'add-milestone'() {
+      const used = q.milestones.reduce((s, m) => s + m.percent, 0);
+      q.milestones.push({ name: '', due: '', percent: Math.max(0, 10000 - used) });
+      redraw();
+      form.querySelector(`[data-p="milestones.${q.milestones.length - 1}.name"]`).focus();
+    },
+    'remove-milestone'(b) { q.milestones.splice(Number(b.dataset.i), 1); redraw(); },
+  };
+  document.addEventListener('click', (e) => {
+    const menu = document.querySelector('.menu');
+    const b = e.target.closest?.('button');
+    if (menu.open && (b || !menu.contains(e.target))) menu.open = false;
+    if (b?.dataset.view) show(b.dataset.view);
+    else if (b && Object.hasOwn(actions, b.dataset.act || '')) actions[b.dataset.act](b);
+  });
+  byId('draft').addEventListener('change', (e) => { update(true); store.current = e.target.value; q = store.drafts[store.current]; say(''); redraw(); });
+  byId('confirm').addEventListener('close', (e) => {
+    if (e.target.returnValue !== 'yes') return;
+    delete store.drafts[store.current];
+    store.current = Object.keys(store.drafts)[0] || '';
+    q = store.drafts[store.current];
+    if (!q) addDraft(blank());
+    say('Draft deleted.'); redraw();
+  });
+  byId('import-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 3e6) throw new Error('size');
+      let body = await file.text();
+      // DOMParser builds an inert document: scripts in an imported file never run.
+      if (/^\s*</.test(body)) body = new DOMParser().parseFromString(body, 'text/html').getElementById('quote-data').textContent;
+      let data = JSON.parse(body);
+      if (data && data.quote) data = data.quote;
+      if (!data || data.format !== 'quoteleaf') throw new Error('format');
+      addDraft(data); say(`Imported ${file.name} as a new draft.`); redraw();
+    } catch { say('That file is not a Quoteleaf draft or quote.', true); }
+  });
+  window.addEventListener('pagehide', () => save());
+
+  load();
+  redraw();
+}

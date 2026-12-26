@@ -1,0 +1,462 @@
+// Money, tax, GSTIN, wording and checksum logic. No DOM in here, so Node can test it.
+//
+// Units used everywhere:
+//   money     integer minor units (paise for INR, cents for USD, whole yen for JPY)
+//   quantity  integer thousandths (1.5 -> 1500)
+//   percent   integer hundredths of a percent (18% -> 1800)
+
+export const CURRENCIES = {
+  INR: { symbol: '₹', digits: 2, major: ['Rupee', 'Rupees'], minor: ['Paisa', 'Paise'], indian: true },
+  USD: { symbol: '$', digits: 2, major: ['US Dollar', 'US Dollars'], minor: ['Cent', 'Cents'] },
+  EUR: { symbol: '€', digits: 2, major: ['Euro', 'Euros'], minor: ['Cent', 'Cents'] },
+  GBP: { symbol: '£', digits: 2, major: ['Pound Sterling', 'Pounds Sterling'], minor: ['Penny', 'Pence'] },
+  AED: { symbol: 'AED ', digits: 2, major: ['UAE Dirham', 'UAE Dirhams'], minor: ['Fils', 'Fils'] },
+  SGD: { symbol: 'S$', digits: 2, major: ['Singapore Dollar', 'Singapore Dollars'], minor: ['Cent', 'Cents'] },
+  AUD: { symbol: 'A$', digits: 2, major: ['Australian Dollar', 'Australian Dollars'], minor: ['Cent', 'Cents'] },
+  CAD: { symbol: 'C$', digits: 2, major: ['Canadian Dollar', 'Canadian Dollars'], minor: ['Cent', 'Cents'] },
+  JPY: { symbol: '¥', digits: 0, major: ['Yen', 'Yen'], minor: null },
+};
+
+export const STATES = {
+  '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh',
+  '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh',
+  '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur',
+  '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal',
+  '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+  '26': 'Dadra and Nagar Haveli and Daman and Diu', '27': 'Maharashtra', '29': 'Karnataka',
+  '30': 'Goa', '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry',
+  '35': 'Andaman and Nicobar Islands', '36': 'Telangana', '37': 'Andhra Pradesh', '38': 'Ladakh',
+  '97': 'Other Territory',
+};
+export const OUTSIDE_INDIA = '96';
+
+// Union territories where the local half of the tax is UTGST rather than SGST.
+const UTGST_CODES = ['04', '26', '31', '35', '38', '97'];
+
+export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, text: 20000, line: 300, logo: 700000 };
+
+// ---------- integer arithmetic ----------
+
+/** a * b / d, rounded to the nearest integer with halves going up. Inputs are non-negative integers. */
+export function mulDiv(a, b, d) {
+  const D = BigInt(d);
+  return Number((BigInt(a) * BigInt(b) * 2n + D) / (2n * D));
+}
+
+/** Split `amount` in proportion to `weights` so that the parts add up to exactly `amount`. */
+export function allocate(amount, weights) {
+  const sum = weights.reduce((s, w) => s + BigInt(w), 0n);
+  if (sum === 0n) return weights.map(() => 0);
+  const parts = weights.map((w, i) => {
+    const n = BigInt(amount) * BigInt(w);
+    return { i, share: n / sum, rest: n % sum };
+  });
+  let left = BigInt(amount) - parts.reduce((s, p) => s + p.share, 0n);
+  // Largest remainder first; ties go to the earlier row.
+  for (const p of [...parts].sort((x, y) => (x.rest === y.rest ? x.i - y.i : x.rest > y.rest ? -1 : 1))) {
+    if (left === 0n) break;
+    p.share += 1n;
+    left -= 1n;
+  }
+  return parts.map((p) => Number(p.share));
+}
+
+/** Parse typed text into an integer scaled by 10^digits. Returns null when it is not a clean non-negative number. */
+export function parseScaled(text, digits) {
+  const s = String(text ?? '').replace(/[,\s]/g, '');
+  const m = /^(\d*)(?:\.(\d*))?$/.exec(s);
+  if (!m || (!m[1] && !m[2])) return null;
+  const frac = (m[2] || '').replace(/0+$/, '');
+  if (frac.length > digits) return null;
+  const n = Number((m[1] || '0') + frac.padEnd(digits, '0'));
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** 1500 with 3 digits -> "1.5" */
+export function unscale(n, digits) {
+  if (!digits) return String(n);
+  const s = String(n).padStart(digits + 1, '0');
+  const frac = s.slice(-digits).replace(/0+$/, '');
+  return s.slice(0, -digits) + (frac ? '.' + frac : '');
+}
+
+export function groupDigits(s, indian) {
+  if (!indian) return s.replace(/\B(?=(\d{3})+$)/g, ',');
+  if (s.length <= 3) return s;
+  return s.slice(0, -3).replace(/\B(?=(\d{2})+$)/g, ',') + ',' + s.slice(-3);
+}
+
+/** 12345650 INR -> "₹1,23,456.50" */
+export function formatMoney(n, code, withSymbol = true) {
+  const c = CURRENCIES[code];
+  const s = String(Math.abs(n)).padStart(c.digits + 1, '0');
+  const whole = c.digits ? s.slice(0, -c.digits) : s;
+  const frac = c.digits ? '.' + s.slice(-c.digits) : '';
+  return (n < 0 ? '-' : '') + (withSymbol ? c.symbol : '') + groupDigits(whole, c.indian) + frac;
+}
+
+export const formatPercent = (bp) => unscale(bp, 2) + '%';
+
+// ---------- amount in words ----------
+
+const ONES = ('Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen ' +
+  'Fifteen Sixteen Seventeen Eighteen Nineteen').split(' ');
+const TENS = 'x x Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
+
+function under1000(n) {
+  const out = [];
+  if (n >= 100) out.push(ONES[Math.floor(n / 100)], 'Hundred');
+  n %= 100;
+  if (n >= 20) out.push(TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''));
+  else if (n) out.push(ONES[n]);
+  return out.join(' ');
+}
+
+export function numberToWords(n, indian) {
+  if (n === 0) return 'Zero';
+  const scales = indian
+    ? [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand']]
+    : [[1e12, 'Trillion'], [1e9, 'Billion'], [1e6, 'Million'], [1e3, 'Thousand']];
+  const out = [];
+  for (const [size, name] of scales) {
+    const q = Math.floor(n / size);
+    // The top scale can itself exceed 999 (for example "One Lakh Crore"), so recurse.
+    if (q) out.push(numberToWords(q, indian), name);
+    n %= size;
+  }
+  if (n) out.push(under1000(n));
+  return out.join(' ');
+}
+
+export function amountInWords(minor, code) {
+  const c = CURRENCIES[code];
+  const unit = 10 ** c.digits;
+  const whole = Math.floor(minor / unit);
+  const part = minor % unit;
+  let s = `${numberToWords(whole, c.indian)} ${c.major[whole === 1 ? 0 : 1]}`;
+  if (part) s += ` and ${numberToWords(part, c.indian)} ${c.minor[part === 1 ? 0 : 1]}`;
+  return s + ' Only';
+}
+
+// ---------- GSTIN ----------
+
+const B36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+export function gstinCheckChar(first14) {
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const p = B36.indexOf(first14[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(p / 36) + (p % 36);
+  }
+  return B36[(36 - (sum % 36)) % 36];
+}
+
+/** Checks shape, state code and check character only. It cannot tell whether a GSTIN is registered. */
+export function checkGstin(value) {
+  const g = String(value ?? '').trim().toUpperCase();
+  if (!g) return { ok: false, empty: true, reason: '' };
+  if (g.length !== 15) return { ok: false, reason: `A GSTIN has 15 characters; this has ${g.length}.` };
+  if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) {
+    return { ok: false, reason: 'This does not follow the usual GSTIN pattern (state code, PAN, entity number, Z, check character).' };
+  }
+  // 25 (Daman and Diu) still appears on older GSTINs; the territory is now part of 26.
+  const state = g.startsWith('25') ? '26' : g.slice(0, 2);
+  if (!STATES[state]) return { ok: false, reason: `${state} is not a state code this tool knows.` };
+  if (gstinCheckChar(g) !== g[14]) return { ok: false, reason: 'The check character does not match. Look for a typing mistake.' };
+  return { ok: true, state };
+}
+
+// ---------- quote shape ----------
+
+const text = (v, max = LIMITS.line) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+  // Drop control characters and the invisible marks that can reorder displayed text.
+  .replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max);
+const int = (v, max, dflt = 0) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : dflt);
+const oneOf = (v, list, dflt) => (list.includes(v) ? v : dflt);
+const isoDate = (v) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return '';
+  const d = new Date(v + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === v ? v : '';
+};
+const list = (v) => (Array.isArray(v) ? v.slice(0, LIMITS.rows) : []);
+const obj = (v) => (v && typeof v === 'object' ? v : {});
+
+function party(v) {
+  v = obj(v);
+  return {
+    name: text(v.name), contact: text(v.contact), email: text(v.email), phone: text(v.phone),
+    address: text(v.address, 1000), state: Object.hasOwn(STATES, v.state) ? v.state : '',
+    gstin: text(v.gstin, 20).trim().toUpperCase(),
+  };
+}
+
+/** Turn anything (an imported file, an edited export) into a well-formed quote. Unknown fields are dropped. */
+export function normalizeQuote(raw) {
+  const r = obj(raw);
+  const tax = obj(r.tax);
+  const disc = obj(r.discount);
+  const used = new Set();
+  const ident = (v, i, prefix) => {
+    let id = typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : prefix + (i + 1);
+    for (let n = 1; used.has(id); n++) id = prefix + (i + 1) + 'x' + n;
+    used.add(id);
+    return id;
+  };
+  let packageDefault = false;
+  const items = list(r.items).map(obj).map((it, i) => {
+    const kind = oneOf(it.kind, ['fixed', 'addon', 'package'], 'fixed');
+    let selected = kind === 'fixed' || it.selected === true;
+    if (kind === 'package') {
+      selected = selected && !packageDefault;
+      packageDefault = packageDefault || selected;
+    }
+    return {
+      id: ident(it.id, i, 'i'), kind, name: text(it.name), detail: text(it.detail, 2000), code: text(it.code, 12).trim(),
+      qty: int(it.qty, LIMITS.qty, 1000), unit: text(it.unit, 20), price: int(it.price, LIMITS.money),
+      discount: int(it.discount, 10000), rate: int(it.rate, 10000), selected,
+    };
+  });
+  if (!packageDefault) {
+    const first = items.find((it) => it.kind === 'package');
+    if (first) first.selected = true;
+  }
+  const dtype = oneOf(disc.type, ['none', 'percent', 'amount'], 'none');
+  return {
+    format: 'quoteleaf', version: 1,
+    number: text(r.number, 60), title: text(r.title), date: isoDate(r.date), validUntil: isoDate(r.validUntil),
+    currency: Object.hasOwn(CURRENCIES, r.currency) ? r.currency : 'INR',
+    accent: /^#[0-9a-f]{6}$/i.test(r.accent) ? r.accent.toLowerCase() : '#1f6f54',
+    logo: typeof r.logo === 'string' && r.logo.length <= LIMITS.logo &&
+      /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(r.logo) ? r.logo : '',
+    from: party(r.from), to: party(r.to),
+    tax: {
+      mode: oneOf(tax.mode, ['gst', 'single', 'none'], 'gst'), label: text(tax.label, 30) || 'VAT',
+      placeOfSupply: Object.hasOwn(STATES, tax.placeOfSupply) || tax.placeOfSupply === OUTSIDE_INDIA ? tax.placeOfSupply : '',
+      forceInter: tax.forceInter === true,
+    },
+    scope: text(r.scope, LIMITS.text), packageTitle: text(r.packageTitle) || 'Choose one package', items,
+    discount: { type: dtype, value: dtype === 'none' ? 0 : int(disc.value, dtype === 'percent' ? 10000 : LIMITS.money), label: text(disc.label, 80) },
+    roundTotal: r.roundTotal !== false,
+    milestones: list(r.milestones).map(obj).map((m) => ({ name: text(m.name), due: text(m.due), percent: int(m.percent, 10000) })),
+    terms: text(r.terms, LIMITS.text),
+  };
+}
+
+// ---------- totals ----------
+
+export function defaultSelection(q) {
+  return {
+    package: q.items.find((i) => i.kind === 'package' && i.selected)?.id || '',
+    addons: q.items.filter((i) => i.kind === 'addon' && i.selected).map((i) => i.id),
+  };
+}
+
+export function isChosen(item, sel) {
+  return item.kind === 'fixed' || (item.kind === 'addon' ? sel.addons.includes(item.id) : sel.package === item.id);
+}
+
+/** Which taxes apply: { type: 'intra' | 'inter' | 'single' | 'none' | 'unknown', local: 'SGST' | 'UTGST' } */
+export function taxScheme(q) {
+  if (q.tax.mode !== 'gst') return { type: q.tax.mode };
+  const from = q.from.state;
+  const pos = q.tax.placeOfSupply;
+  if (!from || !pos) return { type: q.tax.forceInter ? 'inter' : 'unknown' };
+  if (q.tax.forceInter || pos !== from) return { type: 'inter' };
+  return { type: 'intra', local: UTGST_CODES.includes(from) ? 'UTGST' : 'SGST' };
+}
+
+export function lineNet(it) {
+  const gross = mulDiv(it.qty, it.price, 1000);
+  return gross - mulDiv(gross, it.discount, 10000);
+}
+
+/** Every figure on the quote for one selection. `q` must already be normalised. */
+export function computeTotals(q, sel = defaultSelection(q)) {
+  const scheme = taxScheme(q);
+  const chosen = q.items.filter((it) => isChosen(it, sel));
+  const nets = chosen.map(lineNet);
+  const sum = (arr) => arr.reduce((s, n) => s + n, 0);
+  const subtotal = sum(nets);
+  const wanted = q.discount.type === 'percent' ? mulDiv(subtotal, q.discount.value, 10000)
+    : q.discount.type === 'amount' ? q.discount.value : 0;
+  const discount = Math.min(wanted, subtotal);
+  const shares = allocate(discount, nets);
+
+  const lines = chosen.map((it, i) => {
+    const taxable = nets[i] - shares[i];
+    const rate = scheme.type === 'none' ? 0 : it.rate;
+    const l = { id: it.id, item: it, net: nets[i], discountShare: shares[i], taxable, rate, central: 0, local: 0, integrated: 0, single: 0 };
+    if (scheme.type === 'intra') {
+      // Each half is worked out at half the rate, so CGST and SGST are always equal.
+      l.central = l.local = mulDiv(taxable, rate, 20000);
+    } else if (scheme.type === 'inter' || scheme.type === 'unknown') l.integrated = mulDiv(taxable, rate, 10000);
+    else if (scheme.type === 'single') l.single = mulDiv(taxable, rate, 10000);
+    l.tax = l.central + l.local + l.integrated + l.single;
+    l.total = taxable + l.tax;
+    return l;
+  });
+
+  const col = (k) => sum(lines.map((l) => l[k]));
+  const t = {
+    scheme, lines, subtotal, discount, taxable: col('taxable'), central: col('central'), local: col('local'),
+    integrated: col('integrated'), single: col('single'), tax: col('tax'),
+  };
+  t.exact = t.taxable + t.tax;
+  const unit = 10 ** CURRENCIES[q.currency].digits;
+  t.total = q.roundTotal ? mulDiv(t.exact, 1, unit) * unit : t.exact;
+  t.roundOff = t.total - t.exact;
+
+  const rates = new Map();
+  for (const l of lines) {
+    const r = rates.get(l.rate) || { rate: l.rate, taxable: 0, central: 0, local: 0, integrated: 0, single: 0, tax: 0 };
+    for (const k of ['taxable', 'central', 'local', 'integrated', 'single', 'tax']) r[k] += l[k];
+    rates.set(l.rate, r);
+  }
+  t.byRate = [...rates.values()].sort((a, b) => a.rate - b.rate);
+
+  const pct = sum(q.milestones.map((m) => m.percent));
+  const amounts = pct === 10000 ? allocate(t.total, q.milestones.map((m) => m.percent)) : [];
+  t.milestones = amounts.map((amount, i) => ({ ...q.milestones[i], amount }));
+  return t;
+}
+
+// ---------- checks shown in the editor ----------
+
+export function findIssues(q) {
+  const errors = [];
+  const warnings = [];
+  if (!q.from.name.trim()) errors.push('Add your business name.');
+  if (!q.to.name.trim()) errors.push('Add the client name.');
+  if (!q.items.length) errors.push('Add at least one item.');
+  if (q.items.some((i) => !i.name.trim())) errors.push('Every item needs a name.');
+  if (q.items.filter((i) => i.kind === 'package').length === 1) warnings.push('There is only one package, so the client has nothing to choose between.');
+  if (q.date && q.validUntil && q.validUntil < q.date) errors.push('The validity date is before the quote date.');
+  if (!q.validUntil) warnings.push('There is no validity date.');
+  if (q.milestones.length) {
+    const p = q.milestones.reduce((s, m) => s + m.percent, 0);
+    if (p !== 10000) errors.push(`Payment milestones add up to ${formatPercent(p)}. They need to add up to 100%.`);
+  }
+  if (q.tax.mode === 'gst') {
+    if (!q.from.state) errors.push('Choose your state, so the GST split can be worked out.');
+    if (!q.tax.placeOfSupply) errors.push('Choose the place of supply, so the GST split can be worked out.');
+    if (!q.from.gstin) warnings.push('GST is on but your GSTIN is empty. Only a registered person may collect GST.');
+    for (const [who, p] of [['Your', q.from], ["The client's", q.to]]) {
+      if (!p.gstin) continue;
+      const g = checkGstin(p.gstin);
+      if (!g.ok) warnings.push(`${who} GSTIN: ${g.reason}`);
+      else if (p.state && g.state !== p.state) warnings.push(`${who} GSTIN belongs to ${STATES[g.state]} but the state chosen is ${STATES[p.state]}.`);
+    }
+    if (q.items.some((i) => i.code && !/^(\d{4}|\d{6}|\d{8})$/.test(i.code))) warnings.push('HSN/SAC codes normally have 4, 6 or 8 digits.');
+  }
+  return { errors, warnings };
+}
+
+// ---------- checksum ----------
+
+export function sha256(str) {
+  const bytes = new TextEncoder().encode(str);
+  const primes = [];
+  for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+  const frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  const K = primes.map((p) => frac(Math.cbrt(p)));
+  const H = primes.slice(0, 8).map((p) => frac(Math.sqrt(p)));
+  const data = new Uint8Array(((bytes.length + 8) >> 6) * 64 + 64);
+  data.set(bytes);
+  data[bytes.length] = 0x80;
+  const view = new DataView(data.buffer);
+  view.setUint32(data.length - 8, Math.floor(bytes.length / 536870912));
+  view.setUint32(data.length - 4, (bytes.length * 8) >>> 0);
+  const rot = (x, n) => (x >>> n) | (x << (32 - n));
+  const w = new Int32Array(64);
+  for (let off = 0; off < data.length; off += 64) {
+    for (let i = 0; i < 64; i++) {
+      if (i < 16) w[i] = view.getInt32(off + i * 4);
+      else {
+        const a = w[i - 15], b = w[i - 2];
+        w[i] = (w[i - 16] + (rot(a, 7) ^ rot(a, 18) ^ (a >>> 3)) + w[i - 7] + (rot(b, 17) ^ rot(b, 19) ^ (b >>> 10))) | 0;
+      }
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+  }
+  return H.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+function stable(v) {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v);
+}
+
+/** First 16 hex digits of the SHA-256 of the whole quote, e.g. "3f2a-91c0-77de-0b14". */
+export function quoteChecksum(q) {
+  return sha256(stable(q)).slice(0, 16).match(/.{4}/g).join('-');
+}
+
+// ---------- acceptance summary ----------
+
+export function buildAcceptance(q, sel, { name = '', note = '', when = '' } = {}) {
+  const t = computeTotals(q, sel);
+  const m = (n) => formatMoney(n, q.currency);
+  const one = (s) => s.replace(/\s+/g, ' ').trim();
+  const out = [
+    `Acceptance of quote ${one(q.number) || '(no number)'}${q.title ? ' - ' + one(q.title) : ''}`,
+    `From: ${one(q.from.name)}`,
+    `Client: ${one(q.to.name)}`,
+    '',
+    'Selected:',
+    ...t.lines.map((l) => `- ${one(l.item.name)}: ${m(l.net)}`),
+    '',
+    `Subtotal: ${m(t.subtotal)}`,
+  ];
+  if (t.discount) out.push(`Discount: -${m(t.discount)}`);
+  if (t.scheme.type !== 'none') out.push(`Tax: ${m(t.tax)}`);
+  if (t.roundOff) out.push(`Round off: ${m(t.roundOff)}`);
+  out.push(`Total: ${m(t.total)}`);
+  if (t.milestones.length) out.push('', 'Payments:', ...t.milestones.map((x) => `- ${one(x.name)} (${formatPercent(x.percent)}): ${m(x.amount)}`));
+  out.push('');
+  if (one(name)) out.push(`Accepted by: ${one(name)}`);
+  if (when) out.push(`Date: ${when}`);
+  if (one(note)) out.push(`Note: ${one(note)}`);
+  out.push(`Check code: QL1/${quoteChecksum(q)}/${sel.package || '-'}/${sel.addons.join('+') || '-'}/${t.total}`);
+  return out.join('\n');
+}
+
+/** Read the check code out of a pasted summary, even if an email client quoted or wrapped it. */
+export function parseAcceptance(pasted) {
+  const flat = String(pasted ?? '').replace(/^[>\s]+/gm, '').replace(/\s+/g, '');
+  const m = /QL1\/([0-9a-f]{4}(?:-[0-9a-f]{4}){3})\/([a-z0-9]+|-)\/([a-z0-9+]+|-)\/(\d{1,16})/.exec(flat);
+  if (!m) return null;
+  return { checksum: m[1], package: m[2] === '-' ? '' : m[2], addons: m[3] === '-' ? [] : m[3].split('+'), total: Number(m[4]) };
+}
+
+/** Compare a pasted summary with your own copy of the quote. */
+export function verifyAcceptance(q, pasted) {
+  const p = parseAcceptance(pasted);
+  if (!p) return { ok: false, problems: ['No check code was found in the pasted text.'] };
+  const problems = [];
+  if (p.checksum !== quoteChecksum(q)) problems.push('The checksum differs, so the client was looking at a different version of this quote.');
+  const pkgs = q.items.filter((i) => i.kind === 'package').map((i) => i.id);
+  const adds = q.items.filter((i) => i.kind === 'addon').map((i) => i.id);
+  const validPkg = pkgs.length ? pkgs.includes(p.package) : !p.package;
+  if (!validPkg || p.addons.some((a, i) => !adds.includes(a) || p.addons.indexOf(a) !== i)) {
+    problems.push('The selection includes something that is not in your copy.');
+    return { ok: false, problems };
+  }
+  const sel = { package: p.package, addons: p.addons };
+  const t = computeTotals(q, sel);
+  const total = formatMoney(t.total, q.currency);
+  if (p.total !== t.total) problems.push(`The total in the check code is ${formatMoney(p.total, q.currency)}, but your copy gives ${total}.`);
+  // The readable part can be edited separately from the check code, so compare that too.
+  const flat = (s) => s.replace(/^[>\s]+/gm, '').replace(/\s+/g, '');
+  const body = flat(String(pasted));
+  const expected = buildAcceptance(q, sel).split('\n').filter((l) => l && !l.startsWith('Check code:'));
+  const missing = expected.filter((l) => !body.includes(flat(l)));
+  if (missing.length) problems.push('These lines from your copy are missing or changed in the pasted text: ' + missing.join('; '));
+  return { ok: !problems.length, problems, selection: sel, total: t.total, lines: t.lines };
+}
