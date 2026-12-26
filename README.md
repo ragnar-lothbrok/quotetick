@@ -103,6 +103,7 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - The editor and the exported quote make no network requests of their own. A browser content security policy in both pages blocks them.
 - Text you type is escaped before it goes into the file, and the policy lets only Quotetick's own script run. The tests put script injection attempts in every text field.
 - Drafts sit unencrypted in this browser's storage. Clearing site data deletes them, so save a JSON copy of anything you need.
+- Browser storage is shared by every page on the same web address. On the hosted editor, that means other projects published under `ragnar-lothbrok.github.io` could read your drafts. To avoid this, build the editor and open your own copy of `dist/index.html`, or host it on your own domain.
 - An exported quote contains everything in it as readable text. Anyone with the file can read it.
 
 ## Limits
