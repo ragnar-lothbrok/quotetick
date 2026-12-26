@@ -134,6 +134,7 @@ export function startEditor(assets) {
     return { errors, warnings };
   }
   let timer;
+  let doomed = ''; // the draft the delete dialog was opened for
   function update(now = false) {
     clearTimeout(timer);
     const run = () => {
@@ -226,7 +227,7 @@ export function startEditor(assets) {
     sample() { addDraft(sampleQuote()); say('Added the sample quote.'); redraw(); },
     import() { byId('import-file').click(); },
     'save-json'() { const c = normalizeQuote(q); download(fileName(c, 'json'), 'application/json', JSON.stringify(c, null, 2)); },
-    delete() { byId('confirm-text').textContent = `"${byId('draft').selectedOptions[0].textContent}" will be removed from this browser. This cannot be undone.`; byId('confirm').returnValue = ''; byId('confirm').showModal(); },
+    delete() { doomed = store.current; byId('confirm-text').textContent = `"${byId('draft').selectedOptions[0].textContent}" will be removed from this browser. This cannot be undone.`; byId('confirm').returnValue = ''; byId('confirm').showModal(); },
     export() {
       if (blocked()) return;
       const c = normalizeQuote(q);
@@ -290,8 +291,8 @@ export function startEditor(assets) {
   byId('draft').addEventListener('change', (e) => { update(true); store.current = e.target.value; q = store.drafts[store.current]; say(''); redraw(); });
   byId('confirm').addEventListener('close', (e) => {
     if (e.target.returnValue !== 'yes') return;
-    delete store.drafts[store.current];
-    store.current = Object.keys(store.drafts)[0] || '';
+    delete store.drafts[doomed];
+    if (!store.drafts[store.current]) store.current = Object.keys(store.drafts)[0] || '';
     q = store.drafts[store.current];
     if (!q) addDraft(blank());
     say('Draft deleted.'); redraw();
