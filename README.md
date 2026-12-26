@@ -4,6 +4,8 @@ Write a quote with options, send it as one HTML file, and let your client pick w
 
 **[Open the editor](https://ragnar-lothbrok.github.io/quotetick/)** · **[See a sample quote](https://ragnar-lothbrok.github.io/quotetick/sample-quote.html)**
 
+![The Quotetick editor with a made-up sample quote: the form is on the left and the client's view is on the right](docs/screenshot.png)
+
 Quotetick is for freelancers and small agencies. There is no account and no server. Your drafts stay in your browser, and the file you send works offline.
 
 ## Quick start
@@ -15,15 +17,6 @@ Quotetick is for freelancers and small agencies. There is no account and no serv
 5. Paste that summary into **Check an acceptance**. Quotetick compares it with the copy you downloaded.
 
 Some email services block HTML attachments, and some phone mail apps show them without running scripts. The client can then still read the quote, but not change the options. If that happens, ask them to open the file in a browser, or send a link to it instead.
-
-To run it from source you need Node 20 or later. There is nothing to install.
-
-```bash
-npm test
-npm run build
-```
-
-Then open `dist/index.html`. That one file is the whole editor.
 
 ## What a quote can have
 
@@ -83,12 +76,12 @@ The tests check these sums on 4,000 generated quotes.
 
 Every exported quote carries a checksum: the first 16 characters of the SHA-256 of everything in the quote. The acceptance summary includes it, along with the options chosen and the total.
 
-**Check an acceptance** compares the summary with your copy. It looks at the checksum, works out the total again from your own prices, and compares the item lines.
+**Check an acceptance** first finds your copy of the quote by its checksum. It looks through the last 40 quotes you downloaded in this browser, then at the open draft. It then works out the total again from your own prices, and compares the item lines.
 
 What this does:
 
-- It shows when the client was looking at a different version of the quote.
-- It shows when a price, an option or the total does not agree with your copy.
+- When it has a copy with the same checksum, it shows any option, amount or total in the summary that does not agree with that copy.
+- When it has no copy with that checksum, it says the original was not found and compares nothing. That happens if the client has an earlier version, if the file was changed, or if this browser no longer has your copy. If you have a quote with the same number, it points that out.
 
 What it does not do:
 
@@ -112,8 +105,25 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - This is not tax or legal advice. Ask an accountant if you are unsure about a rate, a place of supply or your registration.
 - Prices are before tax. Tax-inclusive prices, cess, reverse charge and the composition scheme are not handled.
 - There is one group of packages per quote, and clients cannot change quantities.
+- **Check an acceptance** remembers the last 40 quotes downloaded in this browser. For an older one, or one sent from another computer, import the file you sent and check again.
+- A quote can have up to 200 items (fixed items, packages and add-ons together) and 200 payment milestones.
 - The interface is in English only.
 - It needs a current browser (2023 or later).
+
+## Development
+
+You need Node 20 or later.
+
+```bash
+git clone https://github.com/ragnar-lothbrok/quotetick.git
+cd quotetick
+npm test
+npm run build
+```
+
+Then open `dist/index.html` in a browser. That one file is the whole editor. `dist/sample-quote.html` is the sample as a client sees it.
+
+There are no dependencies, for running, building or testing, so there is no `npm install` step and no lockfile. `src/core.js` holds the money, tax and checksum logic. `build.mjs` joins the source files into one page.
 
 ## Licence
 

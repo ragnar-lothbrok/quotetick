@@ -1,4 +1,4 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, verifyAcceptance, parseAcceptance } from './core.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows } from './core.js';
 import { html } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
@@ -233,7 +233,7 @@ export function startEditor(assets) {
       const c = normalizeQuote(q);
       download(fileName(c, 'html'), 'text/html', buildQuoteFile(c, assets));
       const sum = quoteChecksum(c);
-      store.sent = [c, ...store.sent.filter((x) => quoteChecksum(x) !== sum)].slice(0, 40);
+      store.sent = [c, ...store.sent.filter((x) => quoteChecksum(x) !== sum)].slice(0, LIMITS.sent);
       if (save()) say(`Downloaded. Its checksum is ${sum}, and a copy is kept in this browser for checking the reply.`);
     },
     open() {
@@ -244,17 +244,21 @@ export function startEditor(assets) {
     },
     verify() { byId('verdict').textContent = ''; byId('verify').showModal(); },
     'run-verify'() {
-      const pasted = byId('pasted').value;
-      const code = parseAcceptance(pasted);
-      const sent = code && store.sent.find((x) => quoteChecksum(x) === code.checksum);
-      const copy = sent || normalizeQuote(q);
-      const r = verifyAcceptance(copy, pasted);
-      byId('verdict').innerHTML = String(r.ok
-        ? html`<strong class="good">This matches ${sent ? 'a quote you downloaded' : 'the draft that is open'}.</strong><p>${copy.number} for ${copy.to.name}: ${formatMoney(r.total, copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}</li>`)}</ul>`
-        : html`<strong class="bad">This does not match${code && !sent ? ' any quote downloaded from this browser, so it was compared with the open draft' : ''}.</strong><ul>${r.problems.map((x) => html`<li>${x}</li>`)}</ul>`);
+      const r = checkAcceptance(store.sent, normalizeQuote(q), byId('pasted').value);
+      const against = r.source === 'download' ? 'a quote you downloaded' : 'the draft that is open';
+      byId('verdict').innerHTML = String({
+        match: () => html`<strong class="good">This matches ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}: ${formatMoney(r.total, r.copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}</li>`)}</ul>`,
+        mismatch: () => html`<strong class="bad">This does not match ${against}.</strong><ul>${r.problems.map((x) => html`<li>${x}</li>`)}</ul>`,
+        'no-code': () => html`<strong class="bad">No check code was found.</strong><p>Paste the whole summary, including the last line that starts with "Check code".</p>`,
+        'not-found': () => html`<strong class="bad">The original quote was not found, so nothing was compared.</strong>
+          <p>No downloaded quote in this browser has the checksum ${r.checksum}, and neither does the open draft.</p>
+          ${r.sameNumber && html`<p>You do have a quote numbered ${r.sameNumber}, but its contents are different. The client may have an earlier version, or the file or check code may have been changed.</p>`}
+          <p>This browser keeps the last ${LIMITS.sent} downloads. If you have the file you sent, import it from the More menu and check again.</p>`,
+      }[r.status]());
     },
     'remove-logo'() { q.logo = ''; redraw(); },
     'add-item'(b) {
+      if (!roomFor(q.items)) return say(`A quote can have up to ${LIMITS.rows} items.`, true);
       const kind = b.dataset.kind;
       const id = newId(kind);
       const last = q.items.at(-1);
@@ -274,6 +278,7 @@ export function startEditor(assets) {
       form.querySelector(`[data-act="up"][data-i="${j}"]`).focus();
     },
     'add-milestone'() {
+      if (!roomFor(q.milestones)) return say(`A quote can have up to ${LIMITS.rows} milestones.`, true);
       const used = q.milestones.reduce((s, m) => s + m.percent, 0);
       q.milestones.push({ name: '', due: '', percent: Math.max(0, 10000 - used) });
       redraw();
@@ -309,6 +314,7 @@ export function startEditor(assets) {
       let data = JSON.parse(body);
       if (data && data.quote) data = data.quote;
       if (!data || data.format !== 'quotetick') throw new Error('format');
+      if (tooManyRows(data)) return say(`That file has more than ${LIMITS.rows} items or milestones, so it was not imported.`, true);
       addDraft(data); say(`Imported ${file.name} as a new draft.`); redraw();
     } catch { say('That file is not a Quotetick draft or quote.', true); }
   });

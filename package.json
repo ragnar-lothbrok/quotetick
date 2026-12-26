@@ -6,6 +6,7 @@
   "type": "module",
   "license": "MIT",
   "author": "Raghunandan Gupta",
+  "homepage": "https://ragnar-lothbrok.github.io/quotetick/",
   "repository": { "type": "git", "url": "git+https://github.com/ragnar-lothbrok/quotetick.git" },
   "engines": { "node": ">=20" },
   "scripts": {

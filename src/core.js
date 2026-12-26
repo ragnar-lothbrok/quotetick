@@ -33,7 +33,7 @@ export const OUTSIDE_INDIA = '96';
 // Union territories where the local half of the tax is UTGST rather than SGST.
 const UTGST_CODES = ['04', '26', '31', '35', '38', '97'];
 
-export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, text: 20000, line: 300, logo: 700000 };
+export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, text: 20000, line: 300, logo: 700000, sent: 40 };
 
 // ---------- integer arithmetic ----------
 
@@ -353,6 +353,11 @@ export function findIssues(q) {
   return { errors, warnings };
 }
 
+export const roomFor = (rows) => rows.length < LIMITS.rows;
+
+/** True when a file holds more rows than a quote can keep. Importing it would lose some. */
+export const tooManyRows = (raw) => [raw?.items, raw?.milestones].some((r) => Array.isArray(r) && r.length > LIMITS.rows);
+
 // ---------- checksum ----------
 
 export function sha256(str) {
@@ -461,4 +466,25 @@ export function verifyAcceptance(q, pasted) {
   const missing = expected.filter((l) => !body.includes(flat(l)));
   if (missing.length) problems.push('These lines from your copy are missing or changed in the pasted text: ' + missing.join('; '));
   return { ok: !problems.length, problems, selection: sel, total: t.total, lines: t.lines };
+}
+
+/**
+ * Find the quote a pasted summary belongs to, then check it.
+ * A summary is only ever compared with a copy that has the same checksum. If there is none, the status is
+ * 'not-found' and nothing is compared, because differences from some other quote would mean nothing.
+ */
+export function checkAcceptance(sent, draft, pasted) {
+  const code = parseAcceptance(pasted);
+  if (!code) return { status: 'no-code' };
+  const has = (x) => quoteChecksum(x) === code.checksum;
+  const kept = sent.find(has);
+  const copy = kept || (has(draft) ? draft : null);
+  if (copy) {
+    const result = verifyAcceptance(copy, pasted);
+    return { status: result.ok ? 'match' : 'mismatch', source: kept ? 'download' : 'draft', copy, ...result };
+  }
+  const flat = (v) => v.replace(/^[>\s]+/gm, '').replace(/\s+/g, '');
+  const body = flat(String(pasted));
+  const namesake = [...sent, draft].find((x) => x.number.trim() && [x.title ? '-' + x.title : '', ''].some((title) => body.includes(flat(`Acceptance of quote ${x.number}${title}From:`))));
+  return { status: 'not-found', checksum: code.checksum, sameNumber: namesake ? namesake.number : '' };
 }

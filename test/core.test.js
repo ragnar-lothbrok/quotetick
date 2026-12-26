@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   mulDiv, allocate, parseScaled, unscale, formatMoney, amountInWords, checkGstin, gstinCheckChar, normalizeQuote,
   computeTotals, defaultSelection, taxScheme, findIssues, sha256, quoteChecksum, buildAcceptance, parseAcceptance, verifyAcceptance,
+  checkAcceptance, roomFor, tooManyRows, LIMITS,
 } from '../src/core.js';
 import { sampleQuote } from '../src/sample.js';
 
@@ -232,4 +233,29 @@ test('acceptance summary: matches, survives email quoting, and shows up edits', 
   const r = verifyAcceptance(q, buildAcceptance(cheaper, sel));
   assert.equal(r.ok, false);
   assert.ok(r.problems.some((p) => p.includes('checksum')) && r.problems.some((p) => p.includes('total')));
+});
+
+test('an acceptance is never compared with a different quote', () => {
+  const original = normalizeQuote(sampleQuote());
+  const text = buildAcceptance(original, defaultSelection(original));
+  const other = normalizeQuote({ ...sampleQuote(), number: 'Q-9', title: 'Something else' });
+  const edited = normalizeQuote({ ...sampleQuote(), terms: 'New terms' });
+
+  assert.deepEqual([checkAcceptance([other, original], other, text)].map((r) => [r.status, r.source, r.copy.number]), [['match', 'download', original.number]]);
+  assert.equal(checkAcceptance([], original, text).source, 'draft');
+  assert.equal(checkAcceptance([original], other, text.replace(/Total: \S+/, 'Total: ₹1.00')).status, 'mismatch');
+
+  // Original gone, another draft open: say so, and give no match, no list of differences and no copy.
+  assert.deepEqual(checkAcceptance([other], other, text), { status: 'not-found', checksum: quoteChecksum(original), sameNumber: '' });
+  // Same total and number but different terms is still not the original.
+  assert.deepEqual(checkAcceptance([], edited, text), { status: 'not-found', checksum: quoteChecksum(original), sameNumber: original.number });
+  assert.equal(checkAcceptance([], normalizeQuote({ ...sampleQuote(), number: 'Q-2027' }), text).sameNumber, '');
+  assert.equal(checkAcceptance([original], original, 'yes please').status, 'no-code');
+});
+
+test('a quote holds 200 rows, and going over is reported rather than hidden', () => {
+  const rows = (n) => Array.from({ length: n }, () => ({ name: 'x' }));
+  assert.equal(LIMITS.rows, 200);
+  assert.deepEqual([roomFor(rows(199)), roomFor(rows(200))], [true, false]);
+  assert.deepEqual([tooManyRows({ items: rows(200) }), tooManyRows({ items: rows(201) }), tooManyRows({ milestones: rows(201) }), tooManyRows(null)], [false, true, true, false]);
 });
