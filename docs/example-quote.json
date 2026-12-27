@@ -30,10 +30,12 @@
     "mode": "gst",
     "label": "VAT",
     "placeOfSupply": "29",
-    "forceInter": false
+    "forceInter": false,
+    "inclusive": false
   },
   "scope": "A new website that shows your pottery well on a phone and lets customers ask about custom orders.\n\nWhat you get:\n- A design you approve before any building starts\n- Up to eight pages, written with you\n- A one-hour handover so you can edit the site yourself\n\nPhotography, hosting fees and domain renewal are not included unless you add them below.",
   "packageTitle": "Choose a package",
+  "packageGroups": [],
   "items": [
     {
       "id": "f1",
@@ -46,7 +48,12 @@
       "price": 1500000,
       "discount": 0,
       "rate": 1800,
-      "selected": true
+      "selected": true,
+      "group": "",
+      "qtyAdjust": false,
+      "qtyMin": 0,
+      "qtyMax": 0,
+      "qtyStep": 0
     },
     {
       "id": "f2",
@@ -59,7 +66,12 @@
       "price": 120000,
       "discount": 0,
       "rate": 1800,
-      "selected": true
+      "selected": true,
+      "group": "",
+      "qtyAdjust": false,
+      "qtyMin": 0,
+      "qtyMax": 0,
+      "qtyStep": 0
     },
     {
       "id": "p1",
@@ -72,7 +84,12 @@
       "price": 4500000,
       "discount": 0,
       "rate": 1800,
-      "selected": false
+      "selected": false,
+      "group": "",
+      "qtyAdjust": false,
+      "qtyMin": 0,
+      "qtyMax": 0,
+      "qtyStep": 0
     },
     {
       "id": "p2",
@@ -85,7 +102,12 @@
       "price": 7250000,
       "discount": 0,
       "rate": 1800,
-      "selected": true
+      "selected": true,
+      "group": "",
+      "qtyAdjust": false,
+      "qtyMin": 0,
+      "qtyMax": 0,
+      "qtyStep": 0
     },
     {
       "id": "a1",
@@ -98,7 +120,12 @@
       "price": 1850000,
       "discount": 0,
       "rate": 1800,
-      "selected": true
+      "selected": true,
+      "group": "",
+      "qtyAdjust": false,
+      "qtyMin": 0,
+      "qtyMax": 0,
+      "qtyStep": 0
     },
     {
       "id": "a2",
@@ -111,20 +138,30 @@
       "price": 649950,
       "discount": 0,
       "rate": 500,
-      "selected": false
+      "selected": false,
+      "group": "",
+      "qtyAdjust": false,
+      "qtyMin": 0,
+      "qtyMax": 0,
+      "qtyStep": 0
     },
     {
       "id": "a3",
       "kind": "addon",
-      "name": "Six months of updates",
-      "detail": "Up to two hours a month",
+      "name": "Monthly updates",
+      "detail": "Up to two hours a month, for as many months as you choose",
       "code": "998313",
       "qty": 6000,
       "unit": "months",
       "price": 250000,
       "discount": 1000,
       "rate": 1800,
-      "selected": false
+      "selected": false,
+      "group": "",
+      "qtyAdjust": true,
+      "qtyMin": 3000,
+      "qtyMax": 12000,
+      "qtyStep": 1000
     }
   ],
   "discount": {

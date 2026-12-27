@@ -1,4 +1,4 @@
-import { STATES, OUTSIDE_INDIA, formatMoney, formatPercent, unscale, amountInWords, computeTotals, defaultSelection, lineNet, quoteChecksum } from './core.js';
+import { STATES, OUTSIDE_INDIA, formatMoney, formatPercent, unscale, amountInWords, computeTotals, defaultSelection, lineNet, quoteChecksum, qtyText, qtyOf, pickedPackages, packageGroupsOf } from './core.js';
 
 // Every value placed in a page goes through html``. It escapes whatever it is given, unless the
 // value is itself the result of html``. There is no other way to get markup into the output.
@@ -34,7 +34,16 @@ const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 export const showDate = (iso) => (iso ? `${Number(iso.slice(8))} ${MONTHS[iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}` : '');
 export const stateName = (code) => (code === OUTSIDE_INDIA ? 'Outside India' : STATES[code] || '');
 
-const qtyText = (it) => unscale(it.qty, 3) + (it.unit ? ' ' + it.unit : '');
+/** "1 to 12 months, in steps of 0.5" */
+export function qtyRange(it) {
+  return `${unscale(it.qtyMin, 3)} to ${qtyText(it.qtyMax, it.unit)}${it.qtyStep === 1000 ? '' : ', in steps of ' + unscale(it.qtyStep, 3)}`;
+}
+
+/** The box where the client types a quantity. */
+function qtyBox(it, qty) {
+  return html`<span class="ql-qty"><label><span class="ql-qty-word">Quantity</span> <input type="text" inputmode="decimal" aria-label="Quantity of ${it.name}" data-qty="${it.id}" value="${unscale(qty, 3)}" size="6" maxlength="14" autocomplete="off"></label>
+    <span class="ql-muted ql-small">${qtyRange(it)}</span><span class="ql-qty-msg" data-qty-msg="${it.id}" role="status"></span></span>`;
+}
 
 function partyBlock(heading, p, gst) {
   return html`<div class="ql-party"><h2>${heading}</h2><p class="ql-strong">${p.name}</p>
@@ -44,20 +53,28 @@ function partyBlock(heading, p, gst) {
     ${p.email && html`<p>${p.email}</p>`}${p.phone && html`<p>${p.phone}</p>`}</div>`;
 }
 
-function optionCard(q, it, checked) {
+function optionCard(q, it, sel) {
   const single = it.kind === 'package';
   const m = (n) => formatMoney(n, q.currency);
-  return html`<label class="ql-option"><input type="${single ? 'radio' : 'checkbox'}" name="${single ? 'ql-package' : 'ql-addon'}" value="${it.id}"${checked && html` checked`}>
+  const checked = single ? pickedPackages(sel).includes(it.id) : sel.addons.includes(it.id);
+  const qty = qtyOf(it, sel);
+  return html`<div class="ql-option"><label class="ql-pick"><input type="${single ? 'radio' : 'checkbox'}" name="${single ? 'ql-package' + (it.group && '-' + it.group) : 'ql-addon'}" value="${it.id}"${checked && html` checked`}>
     <span class="ql-option-text"><span class="ql-strong">${it.name}</span>${it.detail && html`<span class="ql-muted ql-lines">${it.detail}</span>`}
     <span class="ql-muted ql-small">${metaText(q, it)}</span></span>
-    <span class="ql-option-price">${m(lineNet(it))}</span></label>`;
+    <span class="ql-option-price" data-amount="${it.id}">${m(lineNet(it, qty))}</span></label>${it.qtyAdjust && qtyBox(it, qty)}</div>`;
+}
+
+function taxNote(q, it) {
+  if (q.tax.mode === 'none') return '';
+  return `${q.tax.inclusive ? 'includes ' : ''}${q.tax.mode === 'gst' ? 'GST' : q.tax.label} ${formatPercent(it.rate)}`;
 }
 
 function metaText(q, it) {
   const bits = [];
-  if (it.qty !== 1000 || it.unit) bits.push(`${qtyText(it)} × ${formatMoney(it.price, q.currency)}`);
+  if (it.qtyAdjust) bits.push(`${formatMoney(it.price, q.currency)} each`);
+  else if (it.qty !== 1000 || it.unit) bits.push(`${qtyText(it.qty, it.unit)} × ${formatMoney(it.price, q.currency)}`);
   if (it.discount) bits.push(`${formatPercent(it.discount)} off`);
-  if (q.tax.mode !== 'none') bits.push(`${q.tax.mode === 'gst' ? 'GST' : q.tax.label} ${formatPercent(it.rate)}`);
+  if (taxNote(q, it)) bits.push(taxNote(q, it));
   if (it.code && q.tax.mode === 'gst') bits.push(`HSN/SAC ${it.code}`);
   return bits.join(' · ');
 }
@@ -72,10 +89,10 @@ export function renderFigures(q, sel) {
     : s.type === 'single' ? [[q.tax.label, 'single']] : s.type === 'none' ? [] : [['IGST', 'integrated']];
   const half = (r) => (s.type === 'intra' ? unscale(r.rate * 5, 3) + '%' : formatPercent(r.rate));
   return html`<section class="ql-totals"><h2>Total for your selection</h2><dl>
-    ${row('Subtotal', t.subtotal)}
+    ${row(t.inclusive ? 'Subtotal, tax included' : 'Subtotal', t.subtotal)}
     ${t.discount > 0 && row(q.discount.label || 'Discount', -t.discount)}
-    ${t.discount > 0 && columns.length > 0 && row('Taxable value', t.taxable)}
-    ${columns.map(([label, key]) => row(label, t[key]))}
+    ${(t.discount > 0 || t.inclusive) && columns.length > 0 && row(t.inclusive ? 'Of which taxable value' : 'Taxable value', t.taxable)}
+    ${columns.map(([label, key]) => row(t.inclusive ? `Of which ${label}` : label, t[key]))}
     ${t.roundOff !== 0 && row('Round off', t.roundOff)}
     ${row('Total', t.total, 'ql-grand')}</dl>
     <p class="ql-words">${amountInWords(t.total, q.currency)}</p></section>
@@ -90,7 +107,6 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   const m = (n) => formatMoney(n, q.currency);
   const of = (kind) => q.items.filter((i) => i.kind === kind);
   const fixed = of('fixed');
-  const packages = of('package');
   const addons = of('addon');
   return html`<article class="ql">
   <header class="ql-head"><div class="ql-brand">${q.logo && html`<img src="${q.logo}" alt="">`}<span class="ql-brand-name">${q.from.name}</span></div>
@@ -101,15 +117,15 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   ${gst && q.tax.placeOfSupply && html`<p class="ql-muted">Place of supply: ${stateName(q.tax.placeOfSupply)} (${q.tax.placeOfSupply})</p>`}
   ${q.scope.trim() && html`<section class="ql-prose"><h2>Scope</h2>${rich(q.scope)}</section>`}
   ${fixed.length > 0 && html`<section><h2>Included</h2><table class="ql-items"><thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Amount</th></tr></thead>
-  <tbody>${fixed.map((it) => html`<tr><td><span class="ql-strong">${it.name}</span>${it.detail && html`<span class="ql-muted ql-lines">${it.detail}</span>`}<span class="ql-muted ql-small">${[it.discount && `${formatPercent(it.discount)} off`, q.tax.mode !== 'none' && `${gst ? 'GST' : q.tax.label} ${formatPercent(it.rate)}`, gst && it.code && `HSN/SAC ${it.code}`].filter(Boolean).join(' · ')}</span></td>
-  <td data-label="Quantity">${qtyText(it)}</td><td data-label="Price">${m(it.price)}</td><td data-label="Amount" class="ql-amount">${m(lineNet(it))}</td></tr>`)}</tbody></table></section>`}
-  ${packages.length > 0 && html`<fieldset><legend>${q.packageTitle}</legend>${packages.map((it) => optionCard(q, it, sel.package === it.id))}</fieldset>`}
-  ${addons.length > 0 && html`<fieldset><legend>Optional add-ons</legend>${addons.map((it) => optionCard(q, it, sel.addons.includes(it.id)))}</fieldset>`}
-  ${q.tax.mode !== 'none' && html`<p class="ql-muted ql-small">Item prices are before tax.</p>`}
+  <tbody>${fixed.map((it) => html`<tr><td><span class="ql-strong">${it.name}</span>${it.detail && html`<span class="ql-muted ql-lines">${it.detail}</span>`}<span class="ql-muted ql-small">${[it.discount && `${formatPercent(it.discount)} off`, taxNote(q, it), gst && it.code && `HSN/SAC ${it.code}`].filter(Boolean).join(' · ')}</span></td>
+  <td data-label="Quantity">${it.qtyAdjust ? qtyBox(it, qtyOf(it, sel)) : qtyText(it.qty, it.unit)}</td><td data-label="Price">${m(it.price)}</td><td data-label="Amount" class="ql-amount" data-amount="${it.id}">${m(lineNet(it, qtyOf(it, sel)))}</td></tr>`)}</tbody></table></section>`}
+  ${packageGroupsOf(q).map((g) => html`<fieldset><legend>${g.title}</legend>${g.items.map((it) => optionCard(q, it, sel))}</fieldset>`)}
+  ${addons.length > 0 && html`<fieldset><legend>Optional add-ons</legend>${addons.map((it) => optionCard(q, it, sel))}</fieldset>`}
+  ${q.tax.mode !== 'none' && html`<p class="ql-muted ql-small">${q.tax.inclusive ? 'Item prices include tax.' : 'Item prices are before tax.'}</p>`}
   <div data-ql="figures" aria-live="polite">${renderFigures(q, sel)}</div>
   ${q.terms.trim() && html`<section class="ql-prose"><h2>Terms</h2>${rich(q.terms)}</section>`}
   <section class="ql-accept" data-ql="accept" hidden><h2>Accept this quote</h2>
-    <p>Choose your options above, add your name, then send this summary back. Nothing is sent until you send it yourself.</p>
+    <p>Choose your options above${q.items.some((i) => i.qtyAdjust) && ', set the quantities you want'}, add your name, then send this summary back. Nothing is sent until you send it yourself.</p>
     <div class="ql-fields"><label>Your name<input type="text" data-ql="name" maxlength="120" autocomplete="name"></label><label>Note (optional)<input type="text" data-ql="note" maxlength="500"></label></div>
     <label>Summary to send<textarea readonly rows="12" data-ql="summary"></textarea></label>
     <div class="ql-actions"><button type="button" class="ql-primary" data-ql="copy">Copy summary</button><a class="ql-button" data-ql="mail" hidden>Open in email</a><button type="button" class="ql-button" data-ql="print">Print or save as PDF</button></div>

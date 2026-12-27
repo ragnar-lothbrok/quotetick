@@ -1,8 +1,9 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows } from './core.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText } from './core.js';
 import { html } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
+import { BACKUP, sealBackup, openBackup, mergeBackup, looksLikeBackup } from './backup.js';
 
 export function startEditor(assets) {
   const KEY = 'quotetick.v1';
@@ -40,9 +41,13 @@ export function startEditor(assets) {
       return false;
     }
   }
-  function addDraft(raw) {
+  function freshId() {
     let id;
     do { id = 'd' + Math.random().toString(36).slice(2, 9); } while (store.drafts[id]);
+    return id;
+  }
+  function addDraft(raw) {
+    const id = freshId();
     store.drafts[id] = normalizeQuote(raw);
     store.current = id;
     q = store.drafts[id];
@@ -77,28 +82,49 @@ export function startEditor(assets) {
       ${field('Email', key + '.email', { type: 'email' })}${field('Phone', key + '.phone', { type: 'tel' })}
       ${area('Address', key + '.address', 2)}
       ${gst && select(key === 'from' ? 'Your state' : 'Client state', key + '.state', stateOptions())}
-      ${gst && field(key === 'from' ? 'Your GSTIN' : 'Client GSTIN (optional)', key + '.gstin', { max: 20 })}</div>
+      ${gst && field(key === 'from' ? 'Your GSTIN' : 'Client GSTIN (optional)', key + '.gstin', { max: 20 })}
+      ${key === 'to' && copyPicker('client', 'Copy the details of a client from another draft', clientChoices(store.drafts, store.current))}</div>
       ${key === 'from' && html`<div class="grid"><div><label>Logo<input type="file" data-logo accept="image/png,image/jpeg,image/webp,image/gif"></label>${q.logo && html`<div class="logo"><img src="${q.logo}" alt="Current logo"><button type="button" data-act="remove-logo">Remove logo</button></div>`}</div>
       <label>Accent colour<input type="color" data-p="accent" value="${q.accent}"></label></div>`}</section>`;
   }
+
+  // A list of things found in the other drafts. Choosing one copies it into this draft.
+  const copyPicker = (what, label, choices, extra = '') => choices.length > 0 && html`<label class="w6">${label}<select data-copy="${what}" data-kind="${extra}"><option value="">Choose</option>${choices.map((c) => html`<option value="${c.key}">${c.label}</option>`)}</select></label>`;
 
   function itemFields(it, i) {
     const p = `items.${i}.`;
     const what = { fixed: 'item', addon: 'add-on', package: 'package' }[it.kind];
     return html`<div class="item" data-item="${it.id}"><div class="grid">
       ${field('Name', p + 'name', { cls: 'w4' })}
-      ${number('Price each', p + 'price', 'money')}
+      ${number(q.tax.inclusive && q.tax.mode !== 'none' ? 'Price each, with tax' : 'Price each', p + 'price', 'money')}
       ${field('Description', p + 'detail', { cls: 'w6', max: 2000 })}
       ${number('Quantity', p + 'qty', 'qty')}${field('Unit (optional)', p + 'unit', { cls: 'w2', max: 20 })}${number('Discount %', p + 'discount', 'pct')}
-      ${q.tax.mode !== 'none' && number('Tax rate %', p + 'rate', 'pct')}${q.tax.mode === 'gst' && field('HSN/SAC (optional)', p + 'code', { cls: 'w2', max: 12 })}</div>
+      ${q.tax.mode !== 'none' && number('Tax rate %', p + 'rate', 'pct')}${q.tax.mode === 'gst' && field('HSN/SAC (optional)', p + 'code', { cls: 'w2', max: 12 })}
+      ${check('The client can change the quantity', p + 'qtyAdjust')}
+      ${it.qtyAdjust && html`${number('Lowest quantity', p + 'qtyMin', 'qty')}${number('Highest quantity', p + 'qtyMax', 'qty')}${number('In steps of', p + 'qtyStep', 'qty')}`}</div>
       <div class="item-foot">${it.kind === 'fixed' ? html`<span></span>` : html`<label class="check"><input type="checkbox" data-pick="${i}"${it.selected && html` checked`}><span>${it.kind === 'package' ? 'Selected to start with' : 'Ticked to start with'}</span></label>`}
       <div><button type="button" data-act="up" data-i="${i}" aria-label="Move ${it.name || what} up">Move up</button><button type="button" data-act="remove-item" data-i="${i}" aria-label="Remove ${it.name || what}">Remove</button></div></div></div>`;
   }
 
-  function group(kind, title, add, hint, extra = '') {
-    const rows = q.items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind);
-    return html`<section><h2>${title}</h2>${hint && html`<p class="hint">${hint}</p>`}${rows.length > 0 && extra}${rows.map(([it, i]) => itemFields(it, i))}
-      <div class="row-actions"><button type="button" data-act="add-item" data-kind="${kind}">${add}</button></div></section>`;
+  const rowsOf = (kind, groupId = '') => q.items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind && (it.group || '') === groupId);
+  const copyItem = (kind) => html`<div class="grid">${copyPicker('item', 'Or copy one from another draft', itemChoices(store.drafts, store.current, q.currency), kind)}</div>`;
+
+  function group(kind, title, add, hint) {
+    return html`<section><h2>${title}</h2>${hint && html`<p class="hint">${hint}</p>`}${rowsOf(kind).map(([it, i]) => itemFields(it, i))}
+      <div class="row-actions"><button type="button" data-act="add-item" data-kind="${kind}">${add}</button></div>${copyItem(kind)}</section>`;
+  }
+
+  function packageSections() {
+    const first = rowsOf('package');
+    const more = q.packageGroups.length > 0;
+    return html`<section><h2>Packages</h2><p class="hint">${more ? 'The client picks exactly one package from each group.' : 'The client picks exactly one of these.'}</p>
+      ${(first.length > 0 || more) && html`<div class="grid">${field(more ? 'Heading of the first group' : 'Heading', 'packageTitle', { cls: 'w6' })}</div>`}
+      ${first.map(([it, i]) => itemFields(it, i))}
+      <div class="row-actions"><button type="button" data-act="add-item" data-kind="package" data-group="">Add a package</button></div>${copyItem('package')}
+      ${q.packageGroups.map((g, n) => html`<div class="pgroup" data-group-box="${g.id}"><div class="grid">${field('Heading of this group', `packageGroups.${n}.title`, { cls: 'w6' })}</div>
+        ${rowsOf('package', g.id).map(([it, i]) => itemFields(it, i))}
+        <div class="row-actions"><button type="button" data-act="add-item" data-kind="package" data-group="${g.id}">Add a package to this group</button><button type="button" data-act="remove-group" data-i="${n}">Remove this group and its packages</button></div></div>`)}
+      ${first.length > 0 && html`<div class="row-actions pgroup"><button type="button" data-act="add-group">Add another group of packages</button><span class="hint">For a second choice, such as a hosting plan next to a design package.</span></div>`}</section>`;
   }
 
   function renderForm() {
@@ -111,15 +137,17 @@ export function startEditor(assets) {
       <section><h2>Tax</h2><div class="grid">${select('Tax type', 'tax.mode', [['gst', 'Indian GST'], ['single', 'VAT, sales tax or other single tax'], ['none', 'No tax']], 'w6')}
         ${gst && html`${select('Place of supply', 'tax.placeOfSupply', stateOptions([[OUTSIDE_INDIA, 'Outside India (96)']]), 'w6')}${check('Use IGST even within one state (for example, a supply to an SEZ unit)', 'tax.forceInter')}`}
         ${q.tax.mode === 'single' && field('Name of the tax', 'tax.label', { max: 30 })}
+        ${q.tax.mode !== 'none' && check('The prices I type already include tax', 'tax.inclusive')}
         ${check('Round the total to a whole ' + CURRENCIES[q.currency].major[0].toLowerCase(), 'roundTotal')}</div>
-        ${q.tax.mode !== 'none' && html`<p class="hint">You enter the rate on each item. Quotetick does not know which rate or place of supply is right for your work.</p>`}</section>
+        ${q.tax.mode !== 'none' && html`<p class="hint">You enter the rate on each item. Quotetick does not know which rate or place of supply is right for your work.</p>`}
+        ${q.tax.mode !== 'none' && q.tax.inclusive && html`<p class="hint">The tax is worked back out of each price. The taxable value is whatever is left, so the client pays exactly the price you typed.</p>`}</section>
       <section><h2>Scope</h2><div class="grid">${area('What you will do', 'scope', 8, 'Leave a blank line between paragraphs. Start a line with "- " for a bullet.')}</div></section>
       ${group('fixed', 'Included items', 'Add an item', '')}
-      ${group('package', 'Packages', 'Add a package', 'The client picks exactly one of these.', html`<div class="grid">${field('Heading', 'packageTitle', { cls: 'w6' })}</div>`)}
+      ${packageSections()}
       ${group('addon', 'Optional add-ons', 'Add an add-on', 'The client can tick any number of these.')}
       <section><h2>Discount on the whole quote</h2><div class="grid">${select('Type', 'discount.type', [['none', 'No discount'], ['percent', 'Percentage'], ['amount', 'Fixed amount']], 'w2')}
         ${q.discount.type !== 'none' && html`${number(q.discount.type === 'percent' ? 'Percent' : 'Amount', 'discount.value', q.discount.type === 'percent' ? 'pct' : 'money')}${field('Label', 'discount.label', { cls: 'w2', max: 80 })}`}</div>
-        ${q.discount.type !== 'none' && html`<p class="hint">Taken off before tax and shared across the chosen items by value.</p>`}</section>
+        ${q.discount.type !== 'none' && html`<p class="hint">${q.tax.inclusive && q.tax.mode !== 'none' ? 'Taken off the tax-inclusive prices and shared across the chosen items by value. Tax is worked out on what is left.' : 'Taken off before tax and shared across the chosen items by value.'}</p>`}</section>
       <section><h2>Payment milestones</h2>${q.milestones.map((x, i) => html`<div class="item"><div class="grid">${field('Milestone', `milestones.${i}.name`, { cls: 'w2' })}${field('When', `milestones.${i}.due`, { cls: 'w2' })}${number('Share %', `milestones.${i}.percent`, 'pct')}</div>
         <div class="item-foot"><span></span><div><button type="button" data-act="remove-milestone" data-i="${i}" aria-label="Remove ${x.name || 'milestone'}">Remove</button></div></div></div>`)}
         <div class="row-actions"><button type="button" data-act="add-milestone">Add a milestone</button></div></section>
@@ -130,6 +158,10 @@ export function startEditor(assets) {
   function issues() {
     const { errors, warnings } = findIssues(normalizeQuote(q));
     const bad = form.querySelectorAll('[aria-invalid=true]').length;
+    // Normalising would quietly widen the limits to fit, so look at what was typed.
+    for (const it of q.items) {
+      if (it.qtyAdjust && (it.qty < it.qtyMin || it.qty > it.qtyMax)) errors.push(`The quantity of ${it.name.trim() || 'an item'} is outside the lowest and highest quantity you set for the client.`);
+    }
     if (bad) errors.unshift(`${bad === 1 ? 'One number' : bad + ' numbers'} could not be read. Look for the red field${bad === 1 ? '' : 's'}.`);
     return { errors, warnings };
   }
@@ -173,8 +205,19 @@ export function startEditor(assets) {
     if (el.dataset.logo !== undefined) return readLogo(el.files[0]);
     if (el.dataset.pick) {
       const it = q.items[el.dataset.pick];
-      if (it.kind === 'package') q.items.forEach((x) => { if (x.kind === 'package') x.selected = x === it; });
+      if (it.kind === 'package') q.items.forEach((x) => { if (x.kind === 'package' && x.group === it.group) x.selected = x === it; });
       else it.selected = el.checked;
+      return redraw();
+    }
+    if (el.dataset.copy) return copyFrom(el);
+    if (el.type === 'checkbox' && el.dataset.p) {
+      // Ticking a box can show or hide other fields.
+      if (el.checked && el.dataset.p.endsWith('.qtyAdjust')) {
+        const it = q.items[el.dataset.p.split('.')[1]];
+        it.qtyMin = it.qty >= 1000 && it.qty % 1000 === 0 ? 1000 : it.qty;
+        it.qtyMax = it.qty;
+        it.qtyStep = 1000;
+      }
       return redraw();
     }
     if (el.tagName !== 'SELECT') return;
@@ -189,6 +232,26 @@ export function startEditor(assets) {
     if (el.dataset.p === 'to.state' && !q.tax.placeOfSupply) q.tax.placeOfSupply = el.value;
     redraw();
   });
+  function copyFrom(el) {
+    if (el.dataset.copy === 'client') {
+      const found = clientChoices(store.drafts, store.current).find((c) => c.key === el.value);
+      if (!found) return;
+      q.to = found.party;
+      if (!q.tax.placeOfSupply) q.tax.placeOfSupply = q.to.state;
+      say(`Copied the details of ${found.party.name}. Check that the place of supply is still right.`);
+      return redraw();
+    }
+    const found = itemChoices(store.drafts, store.current, q.currency).find((c) => c.key === el.value);
+    if (!found) return;
+    if (!roomFor(q.items)) return say(`A quote can have up to ${LIMITS.rows} items.`, true);
+    const kind = el.dataset.kind;
+    const id = newId(kind);
+    q.items.push({ ...found.item, id, kind, group: '', selected: kind === 'fixed' });
+    q = store.drafts[store.current] = normalizeQuote(q);
+    say(`Copied ${found.item.name}. Check its price and tax rate.`);
+    redraw();
+    form.querySelector(`[data-item="${id}"] input`).focus();
+  }
   async function readLogo(file) {
     if (!file) return;
     try {
@@ -247,7 +310,7 @@ export function startEditor(assets) {
       const r = checkAcceptance(store.sent, normalizeQuote(q), byId('pasted').value);
       const against = r.source === 'download' ? 'a quote you downloaded' : 'the draft that is open';
       byId('verdict').innerHTML = String({
-        match: () => html`<strong class="good">This matches ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}: ${formatMoney(r.total, r.copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}</li>`)}</ul>`,
+        match: () => html`<strong class="good">This matches ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}: ${formatMoney(r.total, r.copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}${l.item.qtyAdjust && ` (${qtyText(l.qty, l.item.unit)})`}</li>`)}</ul>`,
         mismatch: () => html`<strong class="bad">This does not match ${against}.</strong><ul>${r.problems.map((x) => html`<li>${x}</li>`)}</ul>`,
         'no-code': () => html`<strong class="bad">No check code was found.</strong><p>Paste the whole summary, including the last line that starts with "Check code".</p>`,
         'not-found': () => html`<strong class="bad">The original quote was not found, so nothing was compared.</strong>
@@ -262,8 +325,9 @@ export function startEditor(assets) {
       const kind = b.dataset.kind;
       const id = newId(kind);
       const last = q.items.at(-1);
-      q.items.push(normalizeQuote({ items: [{ id, kind, rate: last ? last.rate : 0 }] }).items[0]);
-      if (kind === 'package') q.items.at(-1).selected = q.items.filter((i) => i.kind === kind).length === 1;
+      const groupId = b.dataset.group || '';
+      q.items.push({ ...normalizeQuote({ items: [{ id, kind, rate: last ? last.rate : 0 }] }).items[0], group: groupId });
+      if (kind === 'package') q.items.at(-1).selected = q.items.filter((i) => i.kind === kind && i.group === groupId).length === 1;
       redraw();
       form.querySelector(`[data-item="${id}"] input`).focus();
     },
@@ -271,7 +335,7 @@ export function startEditor(assets) {
     up(b) {
       const i = Number(b.dataset.i);
       let j = i - 1;
-      while (j >= 0 && q.items[j].kind !== q.items[i].kind) j--;
+      while (j >= 0 && (q.items[j].kind !== q.items[i].kind || q.items[j].group !== q.items[i].group)) j--;
       if (j < 0) return;
       [q.items[i], q.items[j]] = [q.items[j], q.items[i]];
       redraw();
@@ -285,6 +349,63 @@ export function startEditor(assets) {
       form.querySelector(`[data-p="milestones.${q.milestones.length - 1}.name"]`).focus();
     },
     'remove-milestone'(b) { q.milestones.splice(Number(b.dataset.i), 1); redraw(); },
+    'add-group'() {
+      if (q.packageGroups.length >= LIMITS.groups) return say(`A quote can have up to ${LIMITS.groups + 1} groups of packages.`, true);
+      let n = 1;
+      while ([...q.items, ...q.packageGroups].some((x) => x.id === 'g' + n)) n++;
+      q.packageGroups.push({ id: 'g' + n, title: 'Choose one' });
+      redraw();
+      form.querySelector(`[data-p="packageGroups.${q.packageGroups.length - 1}.title"]`).focus();
+    },
+    'remove-group'(b) {
+      const [gone] = q.packageGroups.splice(Number(b.dataset.i), 1);
+      q.items = q.items.filter((it) => it.group !== gone.id);
+      q = store.drafts[store.current] = normalizeQuote(q);
+      redraw();
+    },
+    backup() {
+      for (const id of ['backup-pass', 'backup-pass2']) byId(id).value = '';
+      byId('backup-msg').textContent = '';
+      byId('backup').showModal();
+    },
+    async 'run-backup'() {
+      const note = (text) => { byId('backup-msg').textContent = text; };
+      const typed = byId('backup-pass').value;
+      if (typed.length < BACKUP.minPassword) return note(`Use at least ${BACKUP.minPassword} characters.`);
+      if (typed !== byId('backup-pass2').value) return note('The two passwords are not the same.');
+      update(true);
+      try {
+        note('Locking the file. This takes a moment.');
+        const count = Object.keys(store.drafts).length;
+        download(`quotetick-backup-${localIso()}.json`, 'application/json', await sealBackup(store, typed));
+        byId('backup').close();
+        say(`Backup saved with ${count === 1 ? 'one draft' : count + ' drafts'}. Keep the password somewhere safe: the file cannot be opened without it.`);
+      } catch { note('This browser could not make the backup.'); }
+    },
+    restore() {
+      byId('restore-pass').value = '';
+      byId('restore-file').value = '';
+      byId('restore-msg').textContent = '';
+      byId('restore').showModal();
+    },
+    async 'run-restore'() {
+      const note = (text) => { byId('restore-msg').textContent = text; };
+      const file = byId('restore-file').files[0];
+      if (!file) return note('Choose the backup file first.');
+      if (file.size > 3e7) return note('That file is too large to be a Quotetick backup.');
+      note('Opening the file. This takes a moment.');
+      try {
+        const backup = await openBackup(await file.text(), byId('restore-pass').value);
+        update(true);
+        const { added, skipped } = mergeBackup(store, backup, freshId);
+        byId('restore').close();
+        const kept = save();
+        redraw();
+        if (kept) say(`${added === 1 ? 'One draft was' : added + ' drafts were'} added from the backup.${skipped ? ` ${skipped === 1 ? 'One was' : skipped + ' were'} already here and left alone.` : ''}`);
+      } catch (e) {
+        note(e.code === 'not-backup' ? 'That file is not a Quotetick backup.' : 'The file could not be opened. Either the password is wrong or the file has been changed or damaged.');
+      }
+    },
   };
   document.addEventListener('click', (e) => {
     const menu = document.querySelector('.menu');
@@ -293,7 +414,13 @@ export function startEditor(assets) {
     if (b?.dataset.view) show(b.dataset.view);
     else if (b && Object.hasOwn(actions, b.dataset.act || '')) actions[b.dataset.act](b);
   });
-  byId('draft').addEventListener('change', (e) => { update(true); store.current = e.target.value; q = store.drafts[store.current]; say(''); redraw(); });
+  byId('draft').addEventListener('change', (e) => {
+    // Read the choice first: saving the open draft redraws this list with the old one selected.
+    const chosen = e.target.value;
+    update(true);
+    if (!store.drafts[chosen]) return;
+    store.current = chosen; q = store.drafts[chosen]; say(''); redraw();
+  });
   byId('confirm').addEventListener('close', (e) => {
     if (e.target.returnValue !== 'yes') return;
     delete store.drafts[doomed];
@@ -312,12 +439,19 @@ export function startEditor(assets) {
       // DOMParser builds an inert document: scripts in an imported file never run.
       if (/^\s*</.test(body)) body = new DOMParser().parseFromString(body, 'text/html').getElementById('quote-data').textContent;
       let data = JSON.parse(body);
+      if (looksLikeBackup(data)) return say('That is a backup file. Open it from More, then Restore a backup.', true);
       if (data && data.quote) data = data.quote;
       if (!data || data.format !== 'quotetick') throw new Error('format');
       if (tooManyRows(data)) return say(`That file has more than ${LIMITS.rows} items or milestones, so it was not imported.`, true);
       addDraft(data); say(`Imported ${file.name} as a new draft.`); redraw();
     } catch { say('That file is not a Quotetick draft or quote.', true); }
   });
+  // Enter in a password box runs the action, where it would otherwise just close the dialog.
+  // A typed password does not stay in the page once its dialog is closed.
+  for (const [dialog, ids, act] of [['backup', ['backup-pass', 'backup-pass2'], 'run-backup'], ['restore', ['restore-pass'], 'run-restore']]) {
+    for (const id of ids) byId(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); actions[act](); } });
+    byId(dialog).addEventListener('close', () => { for (const id of ids) byId(id).value = ''; });
+  }
   window.addEventListener('pagehide', () => save());
 
   load();

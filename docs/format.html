@@ -48,7 +48,8 @@
 <tr><td><code>to</code></td><td>party</td><td>The client.</td></tr>
 <tr><td><code>tax</code></td><td>object</td><td>Tax settings. See below.</td></tr>
 <tr><td><code>scope</code></td><td>text, up to 20,000</td><td>Scope of work. A blank line starts a paragraph, and a line starting with "- " is a bullet.</td></tr>
-<tr><td><code>packageTitle</code></td><td>text</td><td>Heading above the packages.</td></tr>
+<tr><td><code>packageTitle</code></td><td>text</td><td>Heading above the packages, or above the first group when there are several.</td></tr>
+<tr><td><code>packageGroups</code></td><td>list, up to 20</td><td>Further groups of packages, each with an <code>id</code> and a <code>title</code>. Usually empty. See below.</td></tr>
 <tr><td><code>items</code></td><td>list, up to 200</td><td>Fixed items, packages and add-ons. See below.</td></tr>
 <tr><td><code>discount</code></td><td>object</td><td>Discount on the whole quote. See below.</td></tr>
 <tr><td><code>roundTotal</code></td><td>true or false</td><td>Round the total to a whole rupee (or dollar, and so on). Default true.</td></tr>
@@ -77,6 +78,7 @@
 <tr><td><code>label</code></td><td>text, up to 30</td><td>Name of the tax in <code>single</code> mode, such as VAT.</td></tr>
 <tr><td><code>placeOfSupply</code></td><td>text</td><td>Two-digit state code, <code>96</code> for outside India, or empty.</td></tr>
 <tr><td><code>forceInter</code></td><td>true or false</td><td>Charge IGST even when both states match.</td></tr>
+<tr><td><code>inclusive</code></td><td>true or false</td><td>Item prices already include tax. Default false. See "Prices that include tax" below.</td></tr>
 </tbody></table></div>
 
 <h3>Items</h3>
@@ -90,11 +92,24 @@
 <tr><td><code>code</code></td><td>text, up to 12</td><td>HSN or SAC code, optional.</td></tr>
 <tr><td><code>qty</code></td><td>quantity</td><td>Default <code>1000</code>, which is 1.</td></tr>
 <tr><td><code>unit</code></td><td>text, up to 20</td><td>Unit label such as hours, optional.</td></tr>
-<tr><td><code>price</code></td><td>money</td><td>Price for one, before tax.</td></tr>
+<tr><td><code>price</code></td><td>money</td><td>Price for one. Before tax, unless <code>inclusive</code> is on in the tax settings.</td></tr>
 <tr><td><code>discount</code></td><td>percentage</td><td>Discount on this item.</td></tr>
 <tr><td><code>rate</code></td><td>percentage</td><td>Tax rate for this item.</td></tr>
-<tr><td><code>selected</code></td><td>true or false</td><td>Chosen to start with. Always true for fixed items, and true for exactly one package.</td></tr>
+<tr><td><code>selected</code></td><td>true or false</td><td>Chosen to start with. Always true for fixed items, and true for exactly one package in each group.</td></tr>
+<tr><td><code>group</code></td><td>text</td><td>For a package: the <code>id</code> of its group in <code>packageGroups</code>. Empty means the first group. Always empty for other kinds.</td></tr>
+<tr><td><code>qtyAdjust</code></td><td>true or false</td><td>The client may change the quantity. Default false.</td></tr>
+<tr><td><code>qtyMin</code></td><td>quantity</td><td>Lowest quantity the client may choose. Never above <code>qty</code>. <code>0</code> when <code>qtyAdjust</code> is off.</td></tr>
+<tr><td><code>qtyMax</code></td><td>quantity</td><td>Highest quantity the client may choose. Never below <code>qty</code>. <code>0</code> when <code>qtyAdjust</code> is off.</td></tr>
+<tr><td><code>qtyStep</code></td><td>quantity</td><td>The client moves up from <code>qtyMin</code> in steps of this size. Default <code>1000</code>, which is whole numbers. <code>0</code> when <code>qtyAdjust</code> is off.</td></tr>
 </tbody></table></div>
+
+<h3>Package groups</h3>
+<p>A quote with one choice of package needs nothing here: its packages have an empty <code>group</code> and sit under <code>packageTitle</code>. For a second choice, such as a hosting plan next to a design package, add an entry to <code>packageGroups</code> and put its <code>id</code> in the <code>group</code> of each package that belongs to it. The client picks exactly one package from every group that has packages in it. A group <code>id</code> follows the same rule as an item <code>id</code>, and the two share one set of names.</p>
+
+<h3>Prices that include tax</h3>
+<p>With <code>inclusive</code> on, the price of an item is what the client pays for it, tax and all. Item discounts and the discount on the whole quote come off that price. The tax is then worked back out of each item:</p>
+<pre><code>tax = amount x rate / (100 + rate)        taxable value = amount - tax</code></pre>
+<p>Within one state, CGST and SGST are each worked out with half the rate on top and the full rate below, so they stay equal. Each tax is rounded to the nearest paisa and the taxable value is whatever is left. The amount the client pays is never changed by the rounding.</p>
 
 <h3>Discount and milestones</h3>
 <div class="scroll"><table>
@@ -123,7 +138,8 @@
 <h2>The checksum</h2>
 <p>The checksum is worked out from the whole quote object:</p>
 <ol>
-<li>Write the quote as JSON with no spaces and with the keys of every object in alphabetical order.</li>
+<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
+<li>Write the rest as JSON with no spaces and with the keys of every object in alphabetical order.</li>
 <li>Take the SHA-256 of that text in UTF-8.</li>
 <li>Keep the first 16 hex digits, in groups of four joined by hyphens.</li>
 </ol>
@@ -131,21 +147,41 @@
 
 <h2>The acceptance summary and check code</h2>
 <p>The summary is plain text. Its last line is the check code:</p>
-<pre><code>Check code: QT1/8450-988b-c2ad-cfb5/p2/a1+a3/14404900</code></pre>
+<pre><code>Check code: QT2/ff98-4f00-af44-82d3/p2/a1+a3/a3.9000/15161500</code></pre>
 <div class="scroll"><table>
 <thead><tr><th>Part</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td><code>QT1</code></td><td>Version of the check code.</td></tr>
-<tr><td><code>8450-988b-c2ad-cfb5</code></td><td>Checksum of the quote the client was looking at.</td></tr>
-<tr><td><code>p2</code></td><td>The <code>id</code> of the chosen package, or <code>-</code> if the quote has none.</td></tr>
+<tr><td><code>QT2</code></td><td>Version of the check code.</td></tr>
+<tr><td><code>ff98-4f00-af44-82d3</code></td><td>Checksum of the quote the client was looking at.</td></tr>
+<tr><td><code>p2</code></td><td>The <code>id</code> of the chosen package from each group, joined with <code>+</code>, or <code>-</code> if the quote has no packages.</td></tr>
 <tr><td><code>a1+a3</code></td><td>The <code>id</code> of each ticked add-on, joined with <code>+</code>, or <code>-</code> for none.</td></tr>
-<tr><td><code>14404900</code></td><td>The total in minor units: here ₹1,44,049.00.</td></tr>
+<tr><td><code>a3.9000</code></td><td>The quantity of each chosen item the client may adjust, as <code>id.quantity</code> joined with <code>+</code>, or <code>-</code> for none. Here 9 of item <code>a3</code>.</td></tr>
+<tr><td><code>15161500</code></td><td>The total in minor units: here ₹1,51,615.00.</td></tr>
 </tbody></table></div>
-<p>When you check a summary, the editor looks for a quote with that checksum among your last 40 downloads and the open draft. If it finds one, it works out the total for those options from your own copy and compares it, along with the readable lines of the summary. If it finds none, it says so and compares nothing.</p>
+<p>A quote with one group of packages and no adjustable quantities uses the shorter first version, which has no quantity part and room for one package:</p>
+<pre><code>Check code: QT1/8450-988b-c2ad-cfb5/p2/a1+a3/14404900</code></pre>
+<p>The editor reads both.</p>
+<p>When you check a summary, the editor looks for a quote with that checksum among your last 40 downloads and the open draft. If it finds one, it makes sure there is one package from each group and that every quantity is within the limits in your copy. It then works out the total for those options from your own copy and compares it, along with the readable lines of the summary. If it finds none, it says so and compares nothing.</p>
 <div class="note"><p>The check code is not a signature. Anyone can write one. It is useful only when compared with your own copy of the quote.</p></div>
 
 <h2>Browser storage</h2>
 <p>The editor keeps its data in the browser's local storage under the key <code>quotetick.v1</code>. It holds your drafts, the name of the open draft, and a copy of each of the last 40 quotes you downloaded.</p>
+
+<h2>The backup file</h2>
+<p>A backup is one JSON file holding every draft and the kept copies of downloaded quotes, locked with a password. The file itself is not secret in shape, only in content:</p>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>format</code>, <code>version</code></td><td>Always <code>quotetick-backup</code> and <code>1</code>.</td></tr>
+<tr><td><code>kdf</code></td><td>How the key is made from the password: <code>PBKDF2-SHA-256</code>.</td></tr>
+<tr><td><code>iterations</code></td><td>Rounds of that function: <code>600000</code>. A file asking for fewer than 100,000 or more than 5,000,000 is refused.</td></tr>
+<tr><td><code>cipher</code></td><td><code>AES-256-GCM</code>.</td></tr>
+<tr><td><code>salt</code></td><td>16 random bytes in base64, new for every backup.</td></tr>
+<tr><td><code>iv</code></td><td>12 random bytes in base64, new for every backup.</td></tr>
+<tr><td><code>data</code></td><td>The locked contents in base64. Unlocked, it is JSON: <code>{ "drafts": [quote, ...], "sent": [quote, ...] }</code>.</td></tr>
+</tbody></table></div>
+<p>The work is done by the browser's built-in Web Crypto. A wrong password and a changed or damaged file fail in the same way, and the two cannot be told apart. Restoring adds the drafts next to the ones already there, and skips any draft that is already there with exactly the same contents. Up to 500 drafts are read from one backup.</p>
+<div class="note"><p>There is no way to recover a forgotten password, and a short or common password can be guessed by anyone who has the file.</p></div>
 </main>
 <footer><p>Quotetick is open source under the MIT licence. It does not give tax advice, and a quote is not a tax invoice.</p></footer>
 </body>

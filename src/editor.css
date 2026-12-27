@@ -90,3 +90,7 @@ dialog p { margin: 0 0 12px; }
   .bar-actions .primary { flex: 1 0 100%; min-height: 44px; }
 }
 @media print { .bar, .tabs, #status, #form, .preview-head, .foot { display: none !important; } .work { display: block; padding: 0; } .work .preview { display: block !important; } #preview { max-height: none; overflow: visible; border: 0; } body { background: #fff; } }
+.pgroup { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; }
+.row-actions .hint { margin: 0; align-self: center; }
+dialog label + label { margin-top: 12px; }
+.dialog-msg:not(:empty) { margin: 12px 0 0; font-weight: 550; }

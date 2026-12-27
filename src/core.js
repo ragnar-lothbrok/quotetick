@@ -33,7 +33,7 @@ export const OUTSIDE_INDIA = '96';
 // Union territories where the local half of the tax is UTGST rather than SGST.
 const UTGST_CODES = ['04', '26', '31', '35', '38', '97'];
 
-export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, text: 20000, line: 300, logo: 700000, sent: 40 };
+export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 40 };
 
 // ---------- integer arithmetic ----------
 
@@ -202,22 +202,33 @@ export function normalizeQuote(raw) {
     used.add(id);
     return id;
   };
-  let packageDefault = false;
+  // Extra package groups. Packages with an empty `group` belong to the first group, headed by packageTitle.
+  const packageGroups = list(r.packageGroups).slice(0, LIMITS.groups).map(obj)
+    .map((g, i) => ({ id: ident(g.id, i, 'g'), title: text(g.title) || 'Choose one' }));
+  const groupIds = packageGroups.map((g) => g.id);
+  const hasDefault = new Set();
   const items = list(r.items).map(obj).map((it, i) => {
     const kind = oneOf(it.kind, ['fixed', 'addon', 'package'], 'fixed');
+    const group = kind === 'package' && groupIds.includes(it.group) ? it.group : '';
     let selected = kind === 'fixed' || it.selected === true;
     if (kind === 'package') {
-      selected = selected && !packageDefault;
-      packageDefault = packageDefault || selected;
+      selected = selected && !hasDefault.has(group);
+      if (selected) hasDefault.add(group);
     }
+    const qty = int(it.qty, LIMITS.qty, 1000);
+    const adjust = it.qtyAdjust === true;
     return {
       id: ident(it.id, i, 'i'), kind, name: text(it.name), detail: text(it.detail, 2000), code: text(it.code, 12).trim(),
-      qty: int(it.qty, LIMITS.qty, 1000), unit: text(it.unit, 20), price: int(it.price, LIMITS.money),
-      discount: int(it.discount, 10000), rate: int(it.rate, 10000), selected,
+      qty, unit: text(it.unit, 20), price: int(it.price, LIMITS.money),
+      discount: int(it.discount, 10000), rate: int(it.rate, 10000), selected, group,
+      // When the client may change the quantity: lowest, highest and step, all in thousandths.
+      qtyAdjust: adjust, qtyMin: adjust ? Math.min(int(it.qtyMin, LIMITS.qty, qty), qty) : 0,
+      qtyMax: adjust ? Math.max(int(it.qtyMax, LIMITS.qty, qty), qty) : 0,
+      qtyStep: adjust ? int(it.qtyStep, LIMITS.qty, 1000) || 1000 : 0,
     };
   });
-  if (!packageDefault) {
-    const first = items.find((it) => it.kind === 'package');
+  for (const g of ['', ...groupIds]) {
+    const first = !hasDefault.has(g) && items.find((it) => it.kind === 'package' && it.group === g);
     if (first) first.selected = true;
   }
   const dtype = oneOf(disc.type, ['none', 'percent', 'amount'], 'none');
@@ -232,9 +243,9 @@ export function normalizeQuote(raw) {
     tax: {
       mode: oneOf(tax.mode, ['gst', 'single', 'none'], 'gst'), label: text(tax.label, 30) || 'VAT',
       placeOfSupply: Object.hasOwn(STATES, tax.placeOfSupply) || tax.placeOfSupply === OUTSIDE_INDIA ? tax.placeOfSupply : '',
-      forceInter: tax.forceInter === true,
+      forceInter: tax.forceInter === true, inclusive: tax.inclusive === true,
     },
-    scope: text(r.scope, LIMITS.text), packageTitle: text(r.packageTitle) || 'Choose one package', items,
+    scope: text(r.scope, LIMITS.text), packageTitle: text(r.packageTitle) || 'Choose one package', packageGroups, items,
     discount: { type: dtype, value: dtype === 'none' ? 0 : int(disc.value, dtype === 'percent' ? 10000 : LIMITS.money), label: text(disc.label, 80) },
     roundTotal: r.roundTotal !== false,
     milestones: list(r.milestones).map(obj).map((m) => ({ name: text(m.name), due: text(m.due), percent: int(m.percent, 10000) })),
@@ -244,15 +255,40 @@ export function normalizeQuote(raw) {
 
 // ---------- totals ----------
 
+/**
+ * A selection is { packages: [ids], addons: [ids], qty: { id: thousandths } }.
+ * The older shape with a single `package` id is still read.
+ */
 export function defaultSelection(q) {
   return {
-    package: q.items.find((i) => i.kind === 'package' && i.selected)?.id || '',
+    packages: q.items.filter((i) => i.kind === 'package' && i.selected).map((i) => i.id),
     addons: q.items.filter((i) => i.kind === 'addon' && i.selected).map((i) => i.id),
+    qty: {},
   };
 }
 
+export const pickedPackages = (sel) => (Array.isArray(sel.packages) ? sel.packages : sel.package ? [sel.package] : []);
+
 export function isChosen(item, sel) {
-  return item.kind === 'fixed' || (item.kind === 'addon' ? sel.addons.includes(item.id) : sel.package === item.id);
+  return item.kind === 'fixed' || (item.kind === 'addon' ? sel.addons.includes(item.id) : pickedPackages(sel).includes(item.id));
+}
+
+/** The package groups that have something in them, in the order the client sees them. */
+export function packageGroupsOf(q) {
+  return [{ id: '', title: q.packageTitle }, ...q.packageGroups]
+    .map((g) => ({ ...g, items: q.items.filter((i) => i.kind === 'package' && i.group === g.id) }))
+    .filter((g) => g.items.length);
+}
+
+/** Whether `n` (thousandths) is a quantity the client is allowed to choose for this item. */
+export function fitsQty(it, n) {
+  return it.qtyAdjust && Number.isSafeInteger(n) && n >= it.qtyMin && n <= it.qtyMax && (n - it.qtyMin) % it.qtyStep === 0;
+}
+
+/** The quantity in force: the client's, if the item allows one and it fits, otherwise the sender's. */
+export function qtyOf(it, sel) {
+  const n = sel.qty && Object.hasOwn(sel.qty, it.id) ? sel.qty[it.id] : null;
+  return fitsQty(it, n) ? n : it.qty;
 }
 
 /** Which taxes apply: { type: 'intra' | 'inter' | 'single' | 'none' | 'unknown', local: 'SGST' | 'UTGST' } */
@@ -265,8 +301,8 @@ export function taxScheme(q) {
   return { type: 'intra', local: UTGST_CODES.includes(from) ? 'UTGST' : 'SGST' };
 }
 
-export function lineNet(it) {
-  const gross = mulDiv(it.qty, it.price, 1000);
+export function lineNet(it, qty = it.qty) {
+  const gross = mulDiv(qty, it.price, 1000);
   return gross - mulDiv(gross, it.discount, 10000);
 }
 
@@ -274,7 +310,10 @@ export function lineNet(it) {
 export function computeTotals(q, sel = defaultSelection(q)) {
   const scheme = taxScheme(q);
   const chosen = q.items.filter((it) => isChosen(it, sel));
-  const nets = chosen.map(lineNet);
+  const qtys = chosen.map((it) => qtyOf(it, sel));
+  const nets = chosen.map((it, i) => lineNet(it, qtys[i]));
+  // With tax-inclusive prices every amount up to here already contains the tax.
+  const inclusive = q.tax.inclusive && scheme.type !== 'none';
   const sum = (arr) => arr.reduce((s, n) => s + n, 0);
   const subtotal = sum(nets);
   const wanted = q.discount.type === 'percent' ? mulDiv(subtotal, q.discount.value, 10000)
@@ -283,22 +322,27 @@ export function computeTotals(q, sel = defaultSelection(q)) {
   const shares = allocate(discount, nets);
 
   const lines = chosen.map((it, i) => {
-    const taxable = nets[i] - shares[i];
+    const amount = nets[i] - shares[i];
     const rate = scheme.type === 'none' ? 0 : it.rate;
-    const l = { id: it.id, item: it, net: nets[i], discountShare: shares[i], taxable, rate, central: 0, local: 0, integrated: 0, single: 0 };
+    const l = { id: it.id, item: it, qty: qtys[i], net: nets[i], discountShare: shares[i], taxable: amount, rate, central: 0, local: 0, integrated: 0, single: 0 };
+    // Before-tax prices: tax = amount x rate / 100.
+    // Tax-inclusive prices: tax = amount x rate / (100 + rate), and the taxable value is what is left,
+    // so the price that was typed is always the price that is charged.
+    const whole = inclusive ? 10000 + rate : 10000;
     if (scheme.type === 'intra') {
       // Each half is worked out at half the rate, so CGST and SGST are always equal.
-      l.central = l.local = mulDiv(taxable, rate, 20000);
-    } else if (scheme.type === 'inter' || scheme.type === 'unknown') l.integrated = mulDiv(taxable, rate, 10000);
-    else if (scheme.type === 'single') l.single = mulDiv(taxable, rate, 10000);
+      l.central = l.local = mulDiv(amount, rate, 2 * whole);
+    } else if (scheme.type === 'inter' || scheme.type === 'unknown') l.integrated = mulDiv(amount, rate, whole);
+    else if (scheme.type === 'single') l.single = mulDiv(amount, rate, whole);
     l.tax = l.central + l.local + l.integrated + l.single;
-    l.total = taxable + l.tax;
+    if (inclusive) l.taxable = amount - l.tax;
+    l.total = l.taxable + l.tax;
     return l;
   });
 
   const col = (k) => sum(lines.map((l) => l[k]));
   const t = {
-    scheme, lines, subtotal, discount, taxable: col('taxable'), central: col('central'), local: col('local'),
+    scheme, inclusive, lines, subtotal, discount, taxable: col('taxable'), central: col('central'), local: col('local'),
     integrated: col('integrated'), single: col('single'), tax: col('tax'),
   };
   t.exact = t.taxable + t.tax;
@@ -329,7 +373,20 @@ export function findIssues(q) {
   if (!q.to.name.trim()) errors.push('Add the client name.');
   if (!q.items.length) errors.push('Add at least one item.');
   if (q.items.some((i) => !i.name.trim())) errors.push('Every item needs a name.');
-  if (q.items.filter((i) => i.kind === 'package').length === 1) warnings.push('There is only one package, so the client has nothing to choose between.');
+  const groups = packageGroupsOf(q);
+  for (const g of groups) {
+    if (g.items.length > 1) continue;
+    warnings.push(groups.length === 1 ? 'There is only one package, so the client has nothing to choose between.'
+      : `"${g.title}" has only one package, so the client has nothing to choose between there.`);
+  }
+  for (const g of q.packageGroups) {
+    if (!q.items.some((i) => i.group === g.id)) warnings.push(`The package group "${g.title}" is empty, so the client will not see it.`);
+  }
+  for (const it of q.items.filter((i) => i.qtyAdjust)) {
+    const name = it.name.trim() || 'an item';
+    if ((it.qty - it.qtyMin) % it.qtyStep) errors.push(`The quantity of ${name} cannot be reached from its lowest quantity in steps of ${unscale(it.qtyStep, 3)}.`);
+    if (it.qtyMin === it.qtyMax) warnings.push(`The client is allowed to change the quantity of ${name}, but its lowest and highest quantity are the same.`);
+  }
   if (q.date && q.validUntil && q.validUntil < q.date) errors.push('The validity date is before the quote date.');
   if (!q.validUntil) warnings.push('There is no validity date.');
   if (q.milestones.length) {
@@ -400,9 +457,63 @@ function stable(v) {
   return JSON.stringify(v);
 }
 
+/**
+ * Fields added after the first release are left out of the checksum while they are switched off.
+ * A quote that uses none of them therefore keeps the checksum it had when it was first sent.
+ */
+function withoutUnusedOptions(q) {
+  const out = { ...q, tax: { ...q.tax } };
+  if (!out.tax.inclusive) delete out.tax.inclusive;
+  if (!out.packageGroups.length) delete out.packageGroups;
+  out.items = q.items.map((it) => {
+    const c = { ...it };
+    if (!c.group) delete c.group;
+    if (!c.qtyAdjust) for (const k of ['qtyAdjust', 'qtyMin', 'qtyMax', 'qtyStep']) delete c[k];
+    return c;
+  });
+  return out;
+}
+
 /** First 16 hex digits of the SHA-256 of the whole quote, e.g. "3f2a-91c0-77de-0b14". */
 export function quoteChecksum(q) {
-  return sha256(stable(q)).slice(0, 16).match(/.{4}/g).join('-');
+  return sha256(stable(withoutUnusedOptions(q))).slice(0, 16).match(/.{4}/g).join('-');
+}
+
+/** Quotes with several package groups or client quantities need the longer check code. */
+const needsLongCode = (q) => q.items.some((i) => i.group || i.qtyAdjust);
+export const qtyText = (qty, unit) => unscale(qty, 3) + (unit ? ' ' + unit : '');
+
+// ---------- reuse between drafts ----------
+
+/** Clients found in the other drafts, one entry per distinct set of details. `drafts` is { id: quote }. */
+export function clientChoices(drafts, currentId) {
+  const seen = new Set();
+  const out = [];
+  for (const [id, d] of Object.entries(drafts)) {
+    if (id === currentId || !d.to.name.trim() || seen.has(stable(d.to))) continue;
+    seen.add(stable(d.to));
+    out.push({ key: id, label: [d.to.name, d.to.contact].map((s) => s.trim()).filter(Boolean).join(', '), party: { ...d.to } });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Named items found in the other drafts that use the same currency, one entry per distinct item.
+ * The copy has no id and is not selected, so the caller decides where it goes.
+ */
+export function itemChoices(drafts, currentId, currency) {
+  const seen = new Set();
+  const out = [];
+  for (const [id, d] of Object.entries(drafts)) {
+    if (id === currentId || d.currency !== currency) continue;
+    for (const it of d.items) {
+      const { id: itemId, kind, selected, group, ...item } = it;
+      if (!item.name.trim() || seen.has(stable(item))) continue;
+      seen.add(stable(item));
+      out.push({ key: id + '.' + itemId, label: `${item.name.trim()} - ${formatMoney(item.price, currency)}${item.unit ? ` (${item.unit})` : ''}`, item });
+    }
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label)).slice(0, LIMITS.rows);
 }
 
 // ---------- acceptance summary ----------
@@ -417,12 +528,12 @@ export function buildAcceptance(q, sel, { name = '', note = '', when = '' } = {}
     `Client: ${one(q.to.name)}`,
     '',
     'Selected:',
-    ...t.lines.map((l) => `- ${one(l.item.name)}: ${m(l.net)}`),
+    ...t.lines.map((l) => `- ${one(l.item.name)}${l.item.qtyAdjust ? ` (${one(qtyText(l.qty, l.item.unit))})` : ''}: ${m(l.net)}`),
     '',
     `Subtotal: ${m(t.subtotal)}`,
   ];
   if (t.discount) out.push(`Discount: -${m(t.discount)}`);
-  if (t.scheme.type !== 'none') out.push(`Tax: ${m(t.tax)}`);
+  if (t.scheme.type !== 'none') out.push(`${t.inclusive ? 'Tax included in the prices' : 'Tax'}: ${m(t.tax)}`);
   if (t.roundOff) out.push(`Round off: ${m(t.roundOff)}`);
   out.push(`Total: ${m(t.total)}`);
   if (t.milestones.length) out.push('', 'Payments:', ...t.milestones.map((x) => `- ${one(x.name)} (${formatPercent(x.percent)}): ${m(x.amount)}`));
@@ -430,16 +541,32 @@ export function buildAcceptance(q, sel, { name = '', note = '', when = '' } = {}
   if (one(name)) out.push(`Accepted by: ${one(name)}`);
   if (when) out.push(`Date: ${when}`);
   if (one(note)) out.push(`Note: ${one(note)}`);
-  out.push(`Check code: QT1/${quoteChecksum(q)}/${sel.package || '-'}/${sel.addons.join('+') || '-'}/${t.total}`);
+  const packages = pickedPackages(sel);
+  const addons = sel.addons.join('+') || '-';
+  if (needsLongCode(q)) {
+    const qty = t.lines.filter((l) => l.item.qtyAdjust).map((l) => `${l.id}.${l.qty}`).join('+') || '-';
+    out.push(`Check code: QT2/${quoteChecksum(q)}/${packages.join('+') || '-'}/${addons}/${qty}/${t.total}`);
+  } else out.push(`Check code: QT1/${quoteChecksum(q)}/${packages[0] || '-'}/${addons}/${t.total}`);
   return out.join('\n');
 }
 
 /** Read the check code out of a pasted summary, even if an email client quoted or wrapped it. */
 export function parseAcceptance(pasted) {
   const flat = String(pasted ?? '').replace(/^[>\s]+/gm, '').replace(/\s+/g, '');
+  const ids = (s) => (s === '-' ? [] : s.split('+'));
+  const long = /QT2\/([0-9a-f]{4}(?:-[0-9a-f]{4}){3})\/([a-z0-9+]+|-)\/([a-z0-9+]+|-)\/([a-z0-9+.]+|-)\/(\d{1,16})/.exec(flat);
+  if (long) {
+    const qty = {};
+    for (const pair of ids(long[4])) {
+      const p = /^([a-z0-9]+)\.(\d{1,10})$/.exec(pair);
+      if (!p || Object.hasOwn(qty, p[1])) return null;
+      qty[p[1]] = Number(p[2]);
+    }
+    return { version: 2, checksum: long[1], packages: ids(long[2]), addons: ids(long[3]), qty, total: Number(long[5]) };
+  }
   const m = /QT1\/([0-9a-f]{4}(?:-[0-9a-f]{4}){3})\/([a-z0-9]+|-)\/([a-z0-9+]+|-)\/(\d{1,16})/.exec(flat);
   if (!m) return null;
-  return { checksum: m[1], package: m[2] === '-' ? '' : m[2], addons: m[3] === '-' ? [] : m[3].split('+'), total: Number(m[4]) };
+  return { version: 1, checksum: m[1], packages: ids(m[2]), addons: ids(m[3]), qty: {}, total: Number(m[4]) };
 }
 
 /** Compare a pasted summary with your own copy of the quote. */
@@ -448,14 +575,27 @@ export function verifyAcceptance(q, pasted) {
   if (!p) return { ok: false, problems: ['No check code was found in the pasted text.'] };
   const problems = [];
   if (p.checksum !== quoteChecksum(q)) problems.push('The checksum differs, so the client was looking at a different version of this quote.');
-  const pkgs = q.items.filter((i) => i.kind === 'package').map((i) => i.id);
+  const groups = packageGroupsOf(q);
   const adds = q.items.filter((i) => i.kind === 'addon').map((i) => i.id);
-  const validPkg = pkgs.length ? pkgs.includes(p.package) : !p.package;
+  // Exactly one package from every group, and nothing else.
+  const validPkg = p.packages.length === groups.length &&
+    groups.every((g) => p.packages.filter((id) => g.items.some((i) => i.id === id)).length === 1);
   if (!validPkg || p.addons.some((a, i) => !adds.includes(a) || p.addons.indexOf(a) !== i)) {
     problems.push('The selection includes something that is not in your copy.');
     return { ok: false, problems };
   }
-  const sel = { package: p.package, addons: p.addons };
+  const sel = { packages: p.packages, addons: p.addons, qty: p.qty };
+  // A quantity for every chosen item the client may adjust, none for anything else, and each within its limits.
+  const adjustable = q.items.filter((i) => i.qtyAdjust && isChosen(i, sel));
+  if (Object.keys(p.qty).length !== adjustable.length || adjustable.some((i) => !Object.hasOwn(p.qty, i.id))) {
+    problems.push('The quantities in the check code are not for the items the client could adjust in your copy.');
+    return { ok: false, problems };
+  }
+  const outside = adjustable.filter((i) => !fitsQty(i, p.qty[i.id]));
+  if (outside.length) {
+    problems.push('A quantity is outside the limits in your copy: ' + outside.map((i) => `${i.name} (${qtyText(p.qty[i.id], i.unit)})`).join('; '));
+    return { ok: false, problems };
+  }
   const t = computeTotals(q, sel);
   const total = formatMoney(t.total, q.currency);
   if (p.total !== t.total) problems.push(`The total in the check code is ${formatMoney(p.total, q.currency)}, but your copy gives ${total}.`);

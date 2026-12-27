@@ -1,5 +1,5 @@
-import { normalizeQuote, defaultSelection, buildAcceptance, quoteChecksum } from './core.js';
-import { renderQuote, renderFigures, readableOn, showDate } from './render.js';
+import { normalizeQuote, buildAcceptance, quoteChecksum, parseScaled, fitsQty, lineNet, qtyOf, qtyText, formatMoney } from './core.js';
+import { renderQuote, renderFigures, readableOn, showDate, qtyRange } from './render.js';
 
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
@@ -16,10 +16,13 @@ export function mountQuote(root, q, { expectedChecksum = '' } = {}) {
   if (q.validUntil && q.validUntil < localToday()) notices.push(`This quote was valid until ${showDate(q.validUntil)}. Ask the sender whether it still stands.`);
   $('notice').textContent = notices.join(' ');
 
+  const qty = {}; // the last quantity the client typed that fits, per item
   const selection = () => ({
-    package: root.querySelector('input[name="ql-package"]:checked')?.value || '',
+    packages: [...root.querySelectorAll('input[type="radio"][name^="ql-package"]:checked')].map((e) => e.value),
     addons: [...root.querySelectorAll('input[name="ql-addon"]:checked')].map((e) => e.value),
+    qty,
   });
+  const redraw = () => { $('figures').innerHTML = String(renderFigures(q, selection())); refresh(); };
   const summary = $('summary');
   const refresh = () => {
     summary.value = buildAcceptance(q, selection(), { name: $('name').value, note: $('note').value, when: showDate(localToday()) });
@@ -33,11 +36,21 @@ export function mountQuote(root, q, { expectedChecksum = '' } = {}) {
   refresh();
 
   article.addEventListener('change', (e) => {
-    if (!/^ql-(package|addon)$/.test(e.target.name)) return;
-    $('figures').innerHTML = String(renderFigures(q, selection()));
-    refresh();
+    if (/^ql-(package|addon)/.test(e.target.name)) redraw();
   });
-  article.addEventListener('input', (e) => { if (e.target === $('name') || e.target === $('note')) refresh(); });
+  article.addEventListener('input', (e) => {
+    if (e.target === $('name') || e.target === $('note')) return refresh();
+    const it = q.items.find((i) => i.qtyAdjust && i.id === e.target.dataset.qty);
+    if (!it) return;
+    const typed = parseScaled(e.target.value, 3);
+    const ok = fitsQty(it, typed);
+    if (ok) qty[it.id] = typed;
+    const inForce = qtyOf(it, { qty });
+    e.target.setAttribute('aria-invalid', String(!ok));
+    root.querySelector(`[data-qty-msg="${it.id}"]`).textContent = ok ? '' : `Enter ${it.qtyStep === 1000 ? 'a whole number' : 'a quantity'} from ${qtyRange(it)}. The total still uses ${qtyText(inForce, it.unit)}.`;
+    root.querySelector(`[data-amount="${it.id}"]`).textContent = formatMoney(lineNet(it, inForce), q.currency);
+    redraw();
+  });
   $('print').addEventListener('click', () => window.print());
   $('copy').addEventListener('click', async () => {
     let done = false;

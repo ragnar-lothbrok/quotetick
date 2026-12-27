@@ -19,7 +19,7 @@ export function sampleQuote(today = new Date(), validDays = 21) {
       { id: 'p2', kind: 'package', name: 'Shopfront', detail: 'Up to eight pages, a product gallery and an enquiry form', code: '998314', qty: 1000, unit: '', price: 7250000, discount: 0, rate: 1800, selected: true },
       { id: 'a1', kind: 'addon', name: 'Product photography', detail: 'Half a day, twenty edited photos', code: '998382', qty: 1000, unit: '', price: 1850000, discount: 0, rate: 1800, selected: true },
       { id: 'a2', kind: 'addon', name: 'Printed care cards', detail: 'Set of 500', code: '4911', qty: 1000, unit: '', price: 649950, discount: 0, rate: 500 },
-      { id: 'a3', kind: 'addon', name: 'Six months of updates', detail: 'Up to two hours a month', code: '998313', qty: 6000, unit: 'months', price: 250000, discount: 1000, rate: 1800 },
+      { id: 'a3', kind: 'addon', name: 'Monthly updates', detail: 'Up to two hours a month, for as many months as you choose', code: '998313', qty: 6000, unit: 'months', price: 250000, discount: 1000, rate: 1800, qtyAdjust: true, qtyMin: 3000, qtyMax: 12000, qtyStep: 1000 },
     ],
     discount: { type: 'percent', value: 500, label: 'First project discount' },
     roundTotal: true,

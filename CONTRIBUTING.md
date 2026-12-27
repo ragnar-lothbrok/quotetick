@@ -27,6 +27,7 @@ There is one suite, run with `npm test`. It uses Node's built-in test runner.
 
 - `test/core.test.js`: money, rounding, tax splits, discounts, GSTIN, amount in words, checksum and the acceptance check.
 - `test/export.test.js`: the exported file, script injection, and the content security policy.
+- `test/backup.test.js`: the password-protected backup file, and restoring from it.
 - `test/docs.test.js`: the documentation pages agree with the code and load nothing from outside.
 
 There are no automated browser tests. If you change anything a person can see, also check it by hand:
@@ -37,7 +38,7 @@ There are no automated browser tests. If you change anything a person can see, a
 
 ## Code layout
 
-`src/core.js` holds all the logic and no browser code. `src/render.js` makes the markup. `src/viewer.js` runs inside an exported quote, and `src/editor.js` runs the editor. `build.mjs` joins them into one page. The README has the full table.
+`src/core.js` holds all the logic and no browser code. `src/render.js` makes the markup. `src/viewer.js` runs inside an exported quote, and `src/editor.js` runs the editor. `src/backup.js` makes and opens backup files. `build.mjs` joins them into one page. The README has the full table.
 
 ## Conventions
 
@@ -47,7 +48,7 @@ These are the rules the code already follows.
 - **All markup goes through the `html` tag** in `src/render.js`, which escapes every value. Do not build markup by joining strings, and do not add inline `style` attributes or inline event handlers: the content security policy blocks them.
 - **No network requests,** in the editor or in an exported quote.
 - **The build joins files into one scope.** Keep each `import` on one line at the top of the file, use named exports only, and do not reuse a top-level name in two source files.
-- **Anything that reads a quote calls `normalizeQuote` first.** New fields need a default and a limit there, plus a line in `docs/format.html` and `docs/example-quote.json`. A test fails if they drift.
+- **Anything that reads a quote calls `normalizeQuote` first.** New fields need a default and a limit there, plus a line in `docs/format.html` and `docs/example-quote.json`. A test fails if they drift. A new field must also be left out of the checksum while it is at its default (see `withoutUnusedOptions` in `src/core.js`), so quotes that were already sent keep their checksum.
 - **Tax rules need an official source.** Link the government page in the README. Quotetick never suggests a tax rate.
 - **Wording is plain.** Sentence case, no jargon, and messages that say what to do next.
 - **Style:** two spaces, single quotes, semicolons, modern JavaScript modules.

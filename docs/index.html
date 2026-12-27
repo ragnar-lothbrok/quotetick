@@ -27,13 +27,16 @@
 
 <h2>What it does</h2>
 <ul>
-<li><strong>Packages and add-ons.</strong> Fixed items, one group of choose-one packages, and any number of optional add-ons.</li>
+<li><strong>Packages and add-ons.</strong> Fixed items, one or more groups of choose-one packages, and any number of optional add-ons.</li>
+<li><strong>Quantities the client can set.</strong> Let the client choose the number of hours, months or pages, between a lowest and a highest that you set.</li>
 <li><strong>Live totals for the client.</strong> Subtotal, discount, tax, total and payment amounts update as the client ticks.</li>
+<li><strong>Prices before or including tax.</strong> Type prices before tax, or type the final price and have the tax worked back out.</li>
 <li><strong>GST.</strong> CGST and SGST or UTGST within a state, IGST across states, a rate per item, optional HSN/SAC codes and a GSTIN check for typing mistakes.</li>
 <li><strong>Exact sums.</strong> Money is held in whole paise with one rounding rule, so lines, taxes and milestones always add up to the total.</li>
 <li><strong>Indian formatting.</strong> Lakh and crore grouping, the total in words, and eight other currencies.</li>
 <li><strong>Print and PDF.</strong> The quote has a print layout, so the client can save it as a PDF from their browser.</li>
 <li><strong>An acceptance check.</strong> Paste the client's summary into the editor and it is compared with your own copy.</li>
+<li><strong>Reuse and backup.</strong> Copy a client or an item from another draft, and save every draft in one password-protected file.</li>
 </ul>
 
 <h2>How the parts fit</h2>
@@ -51,9 +54,8 @@
 <p>The acceptance summary is not a digital signature. It shows whether the options and amounts agree with your copy. It does not prove who sent it.</p>
 </div>
 <ul>
-<li>Prices are before tax. Tax-inclusive prices, cess, reverse charge and the composition scheme are not handled.</li>
-<li>There is one group of packages per quote, and clients cannot change quantities.</li>
-<li>Drafts live in one browser. Save a JSON copy of anything you need to keep.</li>
+<li>Cess, reverse charge and the composition scheme are not handled.</li>
+<li>Drafts live in one browser. Save a JSON copy or a backup of anything you need to keep. A backup with a forgotten password cannot be opened.</li>
 <li>The hosted editor shares browser storage with other projects on the same web address. For private work, build your own copy.</li>
 </ul>
 <p>The <a href="https://github.com/ragnar-lothbrok/quotetick#readme">README</a> explains tax, rounding and the checksum in full, and links the official GST sources.</p>
