@@ -1,12 +1,24 @@
 # Quotetick
 
-Write a quote with options, send it as one HTML file, and let your client pick what they want.
+Quotetick is a quote and proposal builder for freelancers and small agencies. You write a quote with packages and optional add-ons, download it as one HTML file and send it to your client. The client opens the file, ticks what they want, watches the total change, and sends back a short acceptance summary.
 
-**[Open the editor](https://ragnar-lothbrok.github.io/quotetick/)** · **[See a sample quote](https://ragnar-lothbrok.github.io/quotetick/sample-quote.html)**
+It runs entirely in the browser. There is no account, no server and nothing to install, and the file you send works offline.
+
+**[Open the editor](https://ragnar-lothbrok.github.io/quotetick/)** · **[See a sample quote](https://ragnar-lothbrok.github.io/quotetick/sample-quote.html)** · **[Documentation](https://ragnar-lothbrok.github.io/quotetick/docs/)**
 
 ![The Quotetick editor with a made-up sample quote: the form is on the left and the client's view is on the right](docs/screenshot.png)
 
-Quotetick is for freelancers and small agencies. There is no account and no server. Your drafts stay in your browser, and the file you send works offline.
+## Features
+
+- **Options the client can choose.** Fixed items, a choose-one group of packages and any number of optional add-ons. Totals, tax and payment amounts update as the client ticks.
+- **Indian GST.** CGST and SGST (or UTGST) within a state, IGST across states, a rate per item, optional HSN/SAC codes, and a GSTIN check for typing mistakes.
+- **Other tax setups.** A single named tax such as VAT or sales tax, or no tax at all.
+- **Money that adds up.** Sums are done in whole paise with one rounding rule. Lines, taxes and milestones always add up to the total.
+- **Indian number formatting.** Lakh and crore grouping for INR, the total in words, and eight other currencies.
+- **Discounts, validity date, payment milestones and terms.**
+- **One file to send.** The exported quote is a single HTML file with no outside requests. The client can print it or save it as a PDF.
+- **An acceptance check.** Paste the client's summary back into the editor to compare it with your own copy.
+- **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
 
 ## Quick start
 
@@ -112,7 +124,14 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 
 ## Development
 
-You need Node 20 or later.
+### Requirements
+
+- Node 20 or later. The automated checks run on Node 22.
+- A current browser to open the result.
+
+There are no dependencies, for running, building or testing, so there is no `npm install` step and no lockfile.
+
+### Set up, test and build
 
 ```bash
 git clone https://github.com/ragnar-lothbrok/quotetick.git
@@ -121,9 +140,41 @@ npm test
 npm run build
 ```
 
-Then open `dist/index.html` in a browser. That one file is the whole editor. `dist/sample-quote.html` is the sample as a client sees it.
+`npm test` runs every test with Node's built-in test runner. `npm run build` writes three things into `dist/`:
 
-There are no dependencies, for running, building or testing, so there is no `npm install` step and no lockfile. `src/core.js` holds the money, tax and checksum logic. `build.mjs` joins the source files into one page.
+- `dist/index.html`: the whole editor in one file. Open it in a browser.
+- `dist/sample-quote.html`: the sample as a client sees it.
+- `dist/docs/`: a copy of the documentation pages.
+
+### Configuration
+
+There is none. Quotetick has no settings file, no environment variables and no keys. Everything a quote needs is typed into the editor.
+
+### Project layout
+
+| Path | What it holds |
+| --- | --- |
+| `src/core.js` | Money, tax, GSTIN, amount in words, checksum and acceptance logic. No browser code, so the tests can run it directly. |
+| `src/render.js` | Turns a quote into markup. All text is escaped here. |
+| `src/viewer.js` | The script inside an exported quote: options, totals, copy and print. |
+| `src/export.js` | Builds the exported HTML file. |
+| `src/editor.js`, `src/editor.html`, `src/editor.css` | The editor page. |
+| `src/quote.css` | The look of a quote, on screen and in print. |
+| `src/sample.js` | The made-up sample quote. |
+| `build.mjs` | Joins the source files into one page. |
+| `test/` | The tests. |
+| `docs/` | The documentation pages and the screenshot. |
+| `.github/workflows/ci.yml` | Runs the tests and publishes `dist/` to GitHub Pages. |
+
+### Stand-ins and outside services
+
+Quotetick talks to no outside service, so nothing in it is a stand-in for a real integration. In particular it does not look up GSTINs on the GST portal, send email, take payments or collect signatures. "Open in email" only opens the client's own mail program with the summary filled in.
+
+The file format and the check code are described in the [documentation](https://ragnar-lothbrok.github.io/quotetick/docs/format.html).
+
+## Contributing
+
+Changes are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Licence
 

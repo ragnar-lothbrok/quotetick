@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Quotetick - quotes your client can adjust</title>
+<meta name="description" content="What Quotetick is, who it is for and how it works.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><div><strong>Quotetick</strong>
+<a href="index.html" aria-current="page">Overview</a>
+<a href="format.html">File format</a>
+<a href="../">Editor</a>
+<a href="https://github.com/ragnar-lothbrok/quotetick">Source</a>
+</div></header>
+<main>
+<h1>Quotes your client can adjust</h1>
+<p class="lead">Quotetick is a quote and proposal builder for freelancers and small agencies. You send one HTML file. Your client ticks the options they want and sends back a short summary.</p>
+<div class="actions"><a href="../">Open the editor</a><a href="../sample-quote.html">See a sample quote</a></div>
+<img src="screenshot.png" width="1980" height="1290" alt="The Quotetick editor with a made-up sample quote. The form is on the left and the client's view is on the right.">
+
+<h2>Who it is for</h2>
+<p>Anyone who sends quotes with choices in them: a designer offering two packages, a developer with optional extras, a small agency quoting in stages. It suits people who do not want another account or monthly fee just to send a quote.</p>
+<p>It was written with Indian GST in mind, and it also works with a single tax such as VAT, or with no tax.</p>
+
+<h2>What it does</h2>
+<ul>
+<li><strong>Packages and add-ons.</strong> Fixed items, one group of choose-one packages, and any number of optional add-ons.</li>
+<li><strong>Live totals for the client.</strong> Subtotal, discount, tax, total and payment amounts update as the client ticks.</li>
+<li><strong>GST.</strong> CGST and SGST or UTGST within a state, IGST across states, a rate per item, optional HSN/SAC codes and a GSTIN check for typing mistakes.</li>
+<li><strong>Exact sums.</strong> Money is held in whole paise with one rounding rule, so lines, taxes and milestones always add up to the total.</li>
+<li><strong>Indian formatting.</strong> Lakh and crore grouping, the total in words, and eight other currencies.</li>
+<li><strong>Print and PDF.</strong> The quote has a print layout, so the client can save it as a PDF from their browser.</li>
+<li><strong>An acceptance check.</strong> Paste the client's summary into the editor and it is compared with your own copy.</li>
+</ul>
+
+<h2>How the parts fit</h2>
+<ol>
+<li><strong>The editor</strong> is one web page. You fill in a form and see the quote beside it. Drafts are saved in your browser.</li>
+<li><strong>The quote file</strong> is what you download and send. It is a single HTML file holding the quote, its styling and a small script. It makes no network requests and works offline.</li>
+<li><strong>The acceptance summary</strong> is plain text the client copies from the quote file and sends back however they like. It ends with a check code.</li>
+<li><strong>The check</strong> happens back in the editor. It finds your copy of the quote by its checksum, works out the total again from your prices, and tells you whether the summary agrees.</li>
+</ol>
+<p>Nothing goes through a server at any step. The <a href="format.html">file format page</a> describes the quote data, the quote file and the check code.</p>
+
+<h2>What to know before you rely on it</h2>
+<div class="note">
+<p>A quote is not a tax invoice, and Quotetick does not give tax advice. You enter the tax rates yourself.</p>
+<p>The acceptance summary is not a digital signature. It shows whether the options and amounts agree with your copy. It does not prove who sent it.</p>
+</div>
+<ul>
+<li>Prices are before tax. Tax-inclusive prices, cess, reverse charge and the composition scheme are not handled.</li>
+<li>There is one group of packages per quote, and clients cannot change quantities.</li>
+<li>Drafts live in one browser. Save a JSON copy of anything you need to keep.</li>
+<li>The hosted editor shares browser storage with other projects on the same web address. For private work, build your own copy.</li>
+</ul>
+<p>The <a href="https://github.com/ragnar-lothbrok/quotetick#readme">README</a> explains tax, rounding and the checksum in full, and links the official GST sources.</p>
+
+<h2>Run your own copy</h2>
+<p>You need Node 20 or later. There is nothing to install.</p>
+<pre><code>git clone https://github.com/ragnar-lothbrok/quotetick.git
+cd quotetick
+npm test
+npm run build</code></pre>
+<p>Then open <code>dist/index.html</code> in a browser. To help with the project, read the <a href="https://github.com/ragnar-lothbrok/quotetick/blob/main/CONTRIBUTING.md">contribution guide</a>.</p>
+</main>
+<footer><p>Quotetick is open source under the MIT licence. It does not give tax advice, and a quote is not a tax invoice.</p></footer>
+</body>
+</html>

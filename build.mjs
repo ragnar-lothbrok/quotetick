@@ -1,6 +1,6 @@
 // Joins the source files into one page. No dependencies: run "node build.mjs".
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const strip = (f) => read(f).replace(/^import .*?;\n/gms, '').replace(/^export /gm, '');
@@ -35,5 +35,7 @@ if (process.argv[1] && import.meta.url.endsWith('/build.mjs') && process.argv[1]
   mkdirSync(new URL('dist/', import.meta.url), { recursive: true });
   writeFileSync(new URL('dist/index.html', import.meta.url), page);
   writeFileSync(new URL('dist/sample-quote.html', import.meta.url), buildQuoteFile(sampleQuote(new Date(), 365), assets));
+  // The documentation pages are plain files; they are published next to the editor.
+  cpSync(new URL('docs/', import.meta.url), new URL('dist/docs/', import.meta.url), { recursive: true });
   console.log(`dist/index.html ${(page.length / 1024).toFixed(0)} KB`);
 }

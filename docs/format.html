@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Quotetick file format</title>
+<meta name="description" content="The quote data, the exported quote file and the acceptance check code.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top"><div><strong>Quotetick</strong>
+<a href="index.html">Overview</a>
+<a href="format.html" aria-current="page">File format</a>
+<a href="../">Editor</a>
+<a href="https://github.com/ragnar-lothbrok/quotetick">Source</a>
+</div></header>
+<main>
+<h1>File format</h1>
+<p class="lead">Quotetick has no server and no web API. What it has is a small data format: the quote, the file you send, and the check code that comes back. This page describes all three.</p>
+
+<h2>Units</h2>
+<p>Numbers are whole numbers everywhere, so that sums are exact.</p>
+<div class="scroll"><table>
+<thead><tr><th>Kind</th><th>Unit</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Money</td><td>Minor units of the currency: paise, cents, or whole yen</td><td><code>1500000</code> is ₹15,000.00</td></tr>
+<tr><td>Quantity</td><td>Thousandths</td><td><code>7500</code> is 7.5</td></tr>
+<tr><td>Percentage</td><td>Hundredths of a percent</td><td><code>1800</code> is 18%</td></tr>
+<tr><td>Date</td><td>Text, year-month-day</td><td><code>2027-01-25</code></td></tr>
+</tbody></table></div>
+
+<h2>The quote</h2>
+<p>A draft saved as JSON is one quote object. A complete example is in <a href="example-quote.json">example-quote.json</a>. When a file is imported, unknown fields are dropped and missing or invalid ones get their default.</p>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>format</code></td><td>text</td><td>Always <code>quotetick</code>. A file without it is not imported.</td></tr>
+<tr><td><code>version</code></td><td>number</td><td>Always <code>1</code>.</td></tr>
+<tr><td><code>number</code></td><td>text, up to 60</td><td>Your quote number.</td></tr>
+<tr><td><code>title</code></td><td>text, up to 300</td><td>Heading of the quote.</td></tr>
+<tr><td><code>date</code></td><td>date or empty</td><td>Date of the quote.</td></tr>
+<tr><td><code>validUntil</code></td><td>date or empty</td><td>Last day the quote is valid. The quote file shows a notice after this day.</td></tr>
+<tr><td><code>currency</code></td><td>text</td><td>One of INR, USD, EUR, GBP, AED, SGD, AUD, CAD, JPY. Default INR.</td></tr>
+<tr><td><code>accent</code></td><td>text</td><td>Colour as six hex digits, such as <code>#1f6f54</code>.</td></tr>
+<tr><td><code>logo</code></td><td>text</td><td>A PNG, JPEG, WebP or GIF as a base64 data address, or empty. Up to 700,000 characters.</td></tr>
+<tr><td><code>from</code></td><td>party</td><td>Your business. See below.</td></tr>
+<tr><td><code>to</code></td><td>party</td><td>The client.</td></tr>
+<tr><td><code>tax</code></td><td>object</td><td>Tax settings. See below.</td></tr>
+<tr><td><code>scope</code></td><td>text, up to 20,000</td><td>Scope of work. A blank line starts a paragraph, and a line starting with "- " is a bullet.</td></tr>
+<tr><td><code>packageTitle</code></td><td>text</td><td>Heading above the packages.</td></tr>
+<tr><td><code>items</code></td><td>list, up to 200</td><td>Fixed items, packages and add-ons. See below.</td></tr>
+<tr><td><code>discount</code></td><td>object</td><td>Discount on the whole quote. See below.</td></tr>
+<tr><td><code>roundTotal</code></td><td>true or false</td><td>Round the total to a whole rupee (or dollar, and so on). Default true.</td></tr>
+<tr><td><code>milestones</code></td><td>list, up to 200</td><td>Payment milestones. See below.</td></tr>
+<tr><td><code>terms</code></td><td>text, up to 20,000</td><td>Terms, formatted like the scope.</td></tr>
+</tbody></table></div>
+
+<h3>Party: <code>from</code> and <code>to</code></h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>text</td><td>Business or client name.</td></tr>
+<tr><td><code>contact</code></td><td>text</td><td>Contact person.</td></tr>
+<tr><td><code>email</code></td><td>text</td><td>Email address. On <code>from</code>, it fills the "Open in email" link.</td></tr>
+<tr><td><code>phone</code></td><td>text</td><td>Phone number.</td></tr>
+<tr><td><code>address</code></td><td>text, up to 1,000</td><td>Postal address, with line breaks.</td></tr>
+<tr><td><code>state</code></td><td>text</td><td>Two-digit GST state code, or empty.</td></tr>
+<tr><td><code>gstin</code></td><td>text</td><td>GSTIN, or empty.</td></tr>
+</tbody></table></div>
+
+<h3>Tax settings: <code>tax</code></h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>mode</code></td><td>text</td><td><code>gst</code>, <code>single</code> (one named tax) or <code>none</code>.</td></tr>
+<tr><td><code>label</code></td><td>text, up to 30</td><td>Name of the tax in <code>single</code> mode, such as VAT.</td></tr>
+<tr><td><code>placeOfSupply</code></td><td>text</td><td>Two-digit state code, <code>96</code> for outside India, or empty.</td></tr>
+<tr><td><code>forceInter</code></td><td>true or false</td><td>Charge IGST even when both states match.</td></tr>
+</tbody></table></div>
+
+<h3>Items</h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>id</code></td><td>text</td><td>Short name used in the check code: 1 to 12 lower-case letters and digits, unique in the quote.</td></tr>
+<tr><td><code>kind</code></td><td>text</td><td><code>fixed</code> (always included), <code>package</code> (the client picks one) or <code>addon</code> (the client may tick it).</td></tr>
+<tr><td><code>name</code></td><td>text</td><td>Item name.</td></tr>
+<tr><td><code>detail</code></td><td>text, up to 2,000</td><td>Description.</td></tr>
+<tr><td><code>code</code></td><td>text, up to 12</td><td>HSN or SAC code, optional.</td></tr>
+<tr><td><code>qty</code></td><td>quantity</td><td>Default <code>1000</code>, which is 1.</td></tr>
+<tr><td><code>unit</code></td><td>text, up to 20</td><td>Unit label such as hours, optional.</td></tr>
+<tr><td><code>price</code></td><td>money</td><td>Price for one, before tax.</td></tr>
+<tr><td><code>discount</code></td><td>percentage</td><td>Discount on this item.</td></tr>
+<tr><td><code>rate</code></td><td>percentage</td><td>Tax rate for this item.</td></tr>
+<tr><td><code>selected</code></td><td>true or false</td><td>Chosen to start with. Always true for fixed items, and true for exactly one package.</td></tr>
+</tbody></table></div>
+
+<h3>Discount and milestones</h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td>text</td><td>In <code>discount</code>: <code>none</code>, <code>percent</code> or <code>amount</code>.</td></tr>
+<tr><td><code>value</code></td><td>percentage or money</td><td>In <code>discount</code>: how much, in the unit that matches the type.</td></tr>
+<tr><td><code>label</code></td><td>text, up to 80</td><td>In <code>discount</code>: the wording shown on the quote.</td></tr>
+<tr><td><code>name</code></td><td>text</td><td>In a milestone: what it is called.</td></tr>
+<tr><td><code>due</code></td><td>text</td><td>In a milestone: when it is due, in your own words.</td></tr>
+<tr><td><code>percent</code></td><td>percentage</td><td>In a milestone: its share of the total. All shares must add up to <code>10000</code>.</td></tr>
+</tbody></table></div>
+
+<h2>The quote file</h2>
+<p>The downloaded quote is one HTML file with four parts:</p>
+<ol>
+<li>A content security policy that allows only the file's own style and script, and blocks every network request.</li>
+<li>The quote already written out as markup, so it can be read even where scripts are switched off.</li>
+<li>The data, in a script element with the id <code>quote-data</code> and the type <code>application/json</code>.</li>
+<li>The script that handles ticking options, totals, copying and printing.</li>
+</ol>
+<p>The data element holds the checksum and the quote:</p>
+<pre><code>{ "checksum": "8450-988b-c2ad-cfb5", "quote": { "format": "quotetick", "version": 1, ... } }</code></pre>
+<p>The editor can import a draft JSON file, a quote file, or a JSON file shaped like the data element above.</p>
+
+<h2>The checksum</h2>
+<p>The checksum is worked out from the whole quote object:</p>
+<ol>
+<li>Write the quote as JSON with no spaces and with the keys of every object in alphabetical order.</li>
+<li>Take the SHA-256 of that text in UTF-8.</li>
+<li>Keep the first 16 hex digits, in groups of four joined by hyphens.</li>
+</ol>
+<p>Any change to the quote, however small, gives a different checksum.</p>
+
+<h2>The acceptance summary and check code</h2>
+<p>The summary is plain text. Its last line is the check code:</p>
+<pre><code>Check code: QT1/8450-988b-c2ad-cfb5/p2/a1+a3/14404900</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>QT1</code></td><td>Version of the check code.</td></tr>
+<tr><td><code>8450-988b-c2ad-cfb5</code></td><td>Checksum of the quote the client was looking at.</td></tr>
+<tr><td><code>p2</code></td><td>The <code>id</code> of the chosen package, or <code>-</code> if the quote has none.</td></tr>
+<tr><td><code>a1+a3</code></td><td>The <code>id</code> of each ticked add-on, joined with <code>+</code>, or <code>-</code> for none.</td></tr>
+<tr><td><code>14404900</code></td><td>The total in minor units: here ₹1,44,049.00.</td></tr>
+</tbody></table></div>
+<p>When you check a summary, the editor looks for a quote with that checksum among your last 40 downloads and the open draft. If it finds one, it works out the total for those options from your own copy and compares it, along with the readable lines of the summary. If it finds none, it says so and compares nothing.</p>
+<div class="note"><p>The check code is not a signature. Anyone can write one. It is useful only when compared with your own copy of the quote.</p></div>
+
+<h2>Browser storage</h2>
+<p>The editor keeps its data in the browser's local storage under the key <code>quotetick.v1</code>. It holds your drafts, the name of the open draft, and a copy of each of the last 40 quotes you downloaded.</p>
+</main>
+<footer><p>Quotetick is open source under the MIT licence. It does not give tax advice, and a quote is not a tax invoice.</p></footer>
+</body>
+</html>
