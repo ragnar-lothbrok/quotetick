@@ -153,6 +153,212 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - The interface is in English only.
 - It needs a current browser (2023 or later).
 
+## Architecture and design
+
+Quotetick is two web pages and a build script. There is no server and no database. The editor page is served as a static file, and after it has loaded nothing leaves the browser: both pages carry a content security policy that blocks every network request.
+
+### Architecture diagram
+
+```mermaid
+flowchart LR
+  subgraph repo["Source repository"]
+    src["Source files in src"]
+    build["Build script build.mjs"]
+    ci["GitHub Actions workflow"]
+  end
+  pages["GitHub Pages, static files only"]
+  subgraph sender["Sender's browser, nothing leaves it"]
+    editor["Editor page"]
+    storage["Browser localStorage"]
+    disk["Files on the sender's disk"]
+  end
+  channel["Email or chat, sent by hand"]
+  subgraph client["Client's browser, nothing leaves it"]
+    quote["Quote file, works offline"]
+  end
+  src --> build
+  build --> ci
+  ci -->|"publishes dist"| pages
+  pages -->|"page is loaded once"| editor
+  editor -->|"saves drafts and sent copies"| storage
+  storage -->|"read when the page opens"| editor
+  editor -->|"quote file, draft JSON, backup"| disk
+  disk -->|"import or restore"| editor
+  disk -->|"sender attaches the quote file"| channel
+  channel -->|"client opens the file"| quote
+  quote -->|"client copies the acceptance summary"| channel
+  channel -->|"sender pastes the summary"| editor
+```
+
+- **Editor page**: the form, the live preview, drafts, export, import, backup and the acceptance check. Code in `src/editor.js`, `src/editor.html` and `src/editor.css`.
+- **Quote file**: the single HTML file the client opens. It holds the quote as markup, the quote data and a small script for options, quantities, totals, copy and print. Built by `src/export.js`; its script is `src/viewer.js` and its look is `src/quote.css`.
+- **Shared logic**: money, tax, GSTIN, words, checksum and acceptance in `src/core.js`; markup and escaping in `src/render.js`. Both pages use the same two files, so the preview and the sent file cannot differ.
+- **Backup**: the password-protected file of all drafts, in `src/backup.js`.
+- **Sample**: the made-up quote the editor starts with, in `src/sample.js`.
+- **Build script**: `build.mjs` joins the source files into `dist/index.html`, writes `dist/sample-quote.html` and copies `docs/` into `dist/docs/`.
+- **GitHub Actions workflow**: `.github/workflows/ci.yml` runs the tests and the build, then publishes `dist/` to GitHub Pages from the `main` branch.
+- **GitHub Pages**: outside the project. It only hands out the static files. It receives nothing from either browser.
+- **Browser localStorage**: where drafts are kept, under one key. See the data model below.
+- **Email or chat**: outside the project. Quotetick sends nothing itself; the sender and the client pass the file and the summary by hand.
+
+### Main flows
+
+Writing and sending a quote:
+
+```mermaid
+sequenceDiagram
+  actor Sender
+  participant Editor as Editor page
+  participant Store as localStorage
+  participant Disk as Sender's disk
+  Sender->>Editor: Fill in the form
+  Editor->>Editor: normalizeQuote, findIssues, computeTotals
+  Editor->>Store: Save the draft
+  Editor-->>Sender: Preview and any warnings
+  Sender->>Editor: Download quote
+  Editor->>Editor: buildQuoteFile and quoteChecksum
+  Editor->>Store: Keep a copy in the sent list
+  Editor->>Disk: One HTML file
+  Sender->>Disk: Attach the file to an email or message
+```
+
+The client chooses, and the sender checks the reply:
+
+```mermaid
+sequenceDiagram
+  actor Client
+  participant Quote as Quote file
+  actor Sender
+  participant Editor as Editor page
+  participant Store as localStorage
+  Client->>Quote: Open the file
+  Quote->>Quote: Compare the stored checksum with the data
+  Client->>Quote: Pick packages, tick add-ons, set quantities
+  Quote->>Quote: computeTotals and redraw the figures
+  Quote-->>Client: Acceptance summary ending in a check code
+  Client->>Sender: Send the summary by email or chat
+  Sender->>Editor: Paste the summary into Check an acceptance
+  Editor->>Store: Find the sent copy with the same checksum
+  Editor->>Editor: checkAcceptance works the total out again
+  Editor-->>Sender: Match, mismatch with reasons, or original not found
+```
+
+### Data model
+
+There is no database. Everything is one structure, the quote, held as a plain object and written as JSON.
+
+```mermaid
+erDiagram
+  STORE ||--o{ QUOTE : "drafts, by draft id"
+  STORE ||--o{ QUOTE : "sent, last 40 downloads"
+  QUOTE ||--|| PARTY : "from"
+  QUOTE ||--|| PARTY : "to"
+  QUOTE ||--|| TAX : "tax"
+  QUOTE ||--|| DISCOUNT : "discount"
+  QUOTE ||--o{ ITEM : "items, up to 200"
+  QUOTE ||--o{ PACKAGE_GROUP : "packageGroups, up to 20"
+  QUOTE ||--o{ MILESTONE : "milestones, up to 200"
+  PACKAGE_GROUP ||--o{ ITEM : "group, packages only"
+  STORE {
+    string current "id of the open draft"
+  }
+  QUOTE {
+    string format "always quotetick"
+    int version
+    string number
+    string title
+    string date
+    string validUntil
+    string currency
+    string accent
+    string logo "image as a data address"
+    string scope
+    string packageTitle
+    boolean roundTotal
+    string terms
+  }
+  PARTY {
+    string name
+    string contact
+    string email
+    string phone
+    string address
+    string state "GST state code"
+    string gstin
+  }
+  TAX {
+    string mode "gst, single or none"
+    string label
+    string placeOfSupply
+    boolean forceInter
+    boolean inclusive
+  }
+  ITEM {
+    string id PK "used in the check code"
+    string kind "fixed, package or addon"
+    string name
+    string detail
+    string code "HSN or SAC"
+    int qty "thousandths"
+    string unit
+    int price "minor units"
+    int discount "hundredths of a percent"
+    int rate "hundredths of a percent"
+    boolean selected
+    string group FK "empty for the first group"
+    boolean qtyAdjust
+    int qtyMin
+    int qtyMax
+    int qtyStep
+  }
+  PACKAGE_GROUP {
+    string id PK
+    string title
+  }
+  DISCOUNT {
+    string type "none, percent or amount"
+    int value
+    string label
+  }
+  MILESTONE {
+    string name
+    string due
+    int percent "shares add up to 10000"
+  }
+```
+
+Totals, tax lines and the checksum are never stored. They are worked out from the quote each time it is shown.
+
+Where state is kept:
+
+- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, and a copy of each of the last 40 quotes downloaded.
+- **In the quote file**: the quote data sits inside the file. The client's choices live only in the page while it is open. Nothing is saved, and reloading the file starts again from the sender's defaults.
+- **Nowhere else**: not in the URL, not in cookies, and not on any server.
+
+Files written and read:
+
+| File | Written by | Read by | What it is |
+| --- | --- | --- | --- |
+| Quote file, `.html` | Download quote | The client's browser; the editor's import | The quote as markup, the quote data with its checksum, a style sheet and a script |
+| Draft, `.json` | Save draft as JSON | The editor's import | One quote object |
+| Backup, `.json` | Back up all drafts | Restore a backup | Every draft and sent copy, locked with a password |
+| Acceptance summary, plain text | The quote file | Check an acceptance | The chosen items and amounts, ending in a check code |
+
+Anything read back in, whether from storage, a file or a backup, goes through `normalizeQuote` first: unknown fields are dropped and missing or invalid ones get their default. The fields, limits, checksum, check code and backup file are described one by one on the [file format page](https://ragnar-lothbrok.github.io/quotetick/docs/format.html).
+
+### Design decisions
+
+- **No server.** A quote holds prices and client details. With no server there is nothing to host, pay for or leak, and the tool keeps working if the hosted page goes away.
+- **The quote is one self-contained HTML file.** It can be attached, hosted anywhere or kept for years, and it opens offline. Its content security policy allows only its own script and style, named by their hashes.
+- **Money is whole numbers.** Amounts are in minor units, quantities in thousandths and percentages in hundredths of a percent, with one rounding rule, so every line, tax and milestone adds up to the total exactly.
+- **One way to make markup.** Every value goes through the `html` tag in `src/render.js`, which escapes it. Text typed by the sender cannot become markup or script in the client's browser.
+- **The editor preview runs the client's code.** The preview mounts the same renderer and viewer script as the exported file, inside a shadow root, so what the sender sees is what the client gets.
+- **Everything read is normalised first.** Storage, imported files and backups are all treated as untrusted and rebuilt field by field, so a damaged or edited file cannot put the editor in a bad state.
+- **The checksum is worked out by the tool's own SHA-256.** It gives the same answer straight away in the editor, in a file opened from disk and in the tests, without depending on what a browser allows for local files.
+- **The acceptance check trusts only the sender's copy.** The summary carries a checksum, the choices and a total. The editor finds its own copy by checksum and works the total out again from its own prices, and compares with nothing if it has no such copy.
+- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups and client quantities are left out when switched off, so quotes sent before those options existed still check.
+- **No dependencies and no bundler.** The build joins a handful of files into one page. There is nothing to install, audit or keep up to date.
+
 ## Development
 
 ### Requirements
