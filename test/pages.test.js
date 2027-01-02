@@ -11,8 +11,8 @@ import { buildQuoteFile } from '../src/export.js';
 
 const SITE = 'https://ragnar-lothbrok.github.io/quotetick/';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-build();
-const html = { '': read('dist/index.html'), 'docs/': read('docs/index.html'), 'docs/format.html': read('docs/format.html') };
+// Built in memory, so the tests do not depend on an earlier build.
+const html = { '': build().page, 'docs/': read('docs/index.html'), 'docs/format.html': read('docs/format.html') };
 const meta = (page, name) => new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)">`).exec(page)?.[1];
 
 test('every public page says what it is to search engines and link previews', () => {
@@ -67,12 +67,10 @@ test('the editor describes itself once, truthfully, and keeps its strict policy'
 });
 
 test('the sitemap lists the public pages and robots.txt points to it', () => {
-  assert.equal(read('dist/sitemap.xml'), sitemap());
-  assert.equal(read('dist/robots.txt'), robots());
   assert.deepEqual([...sitemap().matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]), PAGES.map((p) => SITE + p));
   assert.ok(robots().includes(`Sitemap: ${SITE}sitemap.xml`));
   // A quote is between two people, so no quote file asks to be listed.
-  assert.match(read('dist/sample-quote.html'), /<meta name="robots" content="noindex/);
+  assert.match(buildQuoteFile(sampleQuote(), makeAssets()), /<meta name="robots" content="noindex/);
 });
 
 const css = read('docs/theme.css');
