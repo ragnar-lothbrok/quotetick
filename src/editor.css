@@ -121,6 +121,8 @@ dialog label + label { margin-top: 12px; }
 .ledger { list-style: none; margin: 0 0 14px; padding: 0; border-bottom: 1px solid var(--rule); }
 .ledger li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 6px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 .ledger li > span:first-child { flex: 1 1 220px; }
+.ledger select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--edge); background: var(--field); }
+#sent { width: min(820px, calc(100vw - 32px)); }
 dialog h3 { margin: 16px 0 6px; font-size: 15px; }
 .row-actions .hint { margin: 0; align-self: center; }
 

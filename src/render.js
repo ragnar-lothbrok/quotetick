@@ -135,13 +135,14 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   <p class="ql-running" aria-live="polite"><span>Running total</span> <strong data-ql="running">${m(computeTotals(q, sel).total)}</strong></p>
   <div data-ql="figures">${renderFigures(q, sel)}</div>
   ${q.terms.trim() && html`<section class="ql-prose"><h2>Terms</h2>${rich(q.terms)}</section>`}
-  <section class="ql-accept" data-ql="accept" hidden><h2>Accept this quote</h2>
-    <p>Choose your options above${q.items.some((i) => i.qtyAdjust) && ', set the quantities you want'}, add your name, then send this summary back. Nothing is sent until you send it yourself.</p>
-    <div class="ql-fields"><label>Your name<input type="text" data-ql="name" maxlength="120" autocomplete="name"></label><label>Note (optional)<input type="text" data-ql="note" maxlength="500"></label></div>
+  <section class="ql-accept" data-ql="accept" hidden><h2>Reply to this quote</h2>
+    <p>Choose your options above${q.items.some((i) => i.qtyAdjust) && ', set the quantities you want'}, pick a reply, add your name, then send this summary back. Nothing is sent until you send it yourself.</p>
+    <div class="ql-reply" role="radiogroup" aria-label="Your reply">${[['accept', 'Accept'], ['changes', 'Ask for changes'], ['decline', 'Decline']].map(([v, label], i) => html`<label><input type="radio" name="ql-reply" value="${v}"${i === 0 && html` checked`}><span>${label}</span></label>`)}</div>
+    <div class="ql-fields"><label>Your name<input type="text" data-ql="name" maxlength="120" autocomplete="name"></label><label><span data-ql="note-label">Note (optional)</span><textarea data-ql="note" rows="2" maxlength="1000"></textarea></label></div>
     <label>Summary to send<textarea readonly rows="12" data-ql="summary"></textarea></label>
     <div class="ql-actions"><button type="button" class="ql-primary" data-ql="copy">Copy summary</button><a class="ql-button" data-ql="mail" hidden>Open in email</a><button type="button" class="ql-button" data-ql="print">Print or save as PDF</button></div>
     <p data-ql="copied" role="status"></p>
-    <p class="ql-muted ql-small">This summary records your choice. It is not a digital signature.</p></section>
+    <p class="ql-muted ql-small">This summary records your reply. It is not a digital signature.</p></section>
   <footer class="ql-foot"><p>This is a quote, not a tax invoice.${q.tax.mode !== 'none' && ' Tax is shown at the rates entered by the sender.'}</p><p>Checksum ${quoteChecksum(q)}</p></footer>
 </article>`;
 }

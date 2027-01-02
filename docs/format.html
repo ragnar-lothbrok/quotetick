@@ -179,11 +179,15 @@
 <p>A quote with one group of packages and no adjustable quantities uses the shorter first version, which has no quantity part and room for one package:</p>
 <pre><code>Check code: QT1/8450-988b-c2ad-cfb5/p2/a1+a3/14404900</code></pre>
 <p>The editor reads both.</p>
-<p>When you check a summary, the editor looks for a quote with that checksum among your last 40 downloads and the open draft. If it finds one, it makes sure there is one package from each group and that every quantity is within the limits in your copy. It then works out the total for those options from your own copy and compares it, along with the readable lines of the summary. If it finds none, it says so and compares nothing.</p>
+<p>When you check a summary, the editor looks for a quote with that checksum among your sent quotes and the open draft. If it finds one, it makes sure there is one package from each group and that every quantity is within the limits in your copy. It then works out the total for those options from your own copy and compares it, along with the readable lines of the summary. If it finds none, it says so and compares nothing.</p>
+<h3>Changes wanted, and declined</h3>
+<p>A client who asks for changes or declines sends a different text. It ends with a code that has the checksum and the answer, <code>changes</code> or <code>declined</code>, and no options or total:</p>
+<pre><code>Check code: QTR/8450-988b-c2ad-cfb5/changes</code></pre>
+<p>The editor uses it to find the quote and shows what the client wrote. Nothing is compared, because nothing was accepted.</p>
 <div class="note"><p>The check code is not a signature. Anyone can write one. It is useful only when compared with your own copy of the quote.</p></div>
 
 <h2>Browser storage</h2>
-<p>The editor keeps its data in the browser's local storage under the key <code>quotetick.v1</code>. It holds your drafts, the name of the open draft, a copy of each of the last 40 quotes you downloaded, the clients and items you chose to save, and your choice of light or dark colours.</p>
+<p>The editor keeps its data in the browser's local storage under the key <code>quotetick.v1</code>. It holds your drafts, the name of the open draft, a copy of each of the newest quotes you downloaded (up to 200, or fewer if they are large), the reply noted for each of them, the clients and items you chose to save, and your choice of light or dark colours.</p>
 
 <h2>The backup file</h2>
 <p>A backup is one JSON file holding every draft, the saved clients and items, and the kept copies of downloaded quotes, locked with a password. The file itself is not secret in shape, only in content:</p>
@@ -196,7 +200,7 @@
 <tr><td><code>cipher</code></td><td><code>AES-256-GCM</code>.</td></tr>
 <tr><td><code>salt</code></td><td>16 random bytes in base64, new for every backup.</td></tr>
 <tr><td><code>iv</code></td><td>12 random bytes in base64, new for every backup.</td></tr>
-<tr><td><code>data</code></td><td>The locked contents in base64. Unlocked, it is JSON: <code>{ "drafts": [quote, ...], "sent": [quote, ...], "book": { "clients": [party, ...], "items": [item, ...] } }</code>. A saved item has a <code>currency</code> and no <code>id</code>, <code>kind</code>, <code>selected</code> or <code>group</code>. Backups made before saved clients existed have no <code>book</code>, and still open.</td></tr>
+<tr><td><code>data</code></td><td>The locked contents in base64. Unlocked, it is JSON: <code>{ "drafts": [quote, ...], "sent": [quote, ...], "book": { "clients": [party, ...], "items": [item, ...] }, "replies": { checksum: reply, ... } }</code>. A reply has a <code>status</code> (<code>accepted</code>, <code>changes</code> or <code>declined</code>), the date it was noted in <code>on</code>, a <code>total</code> and a <code>note</code>. A saved item has a <code>currency</code> and no <code>id</code>, <code>kind</code>, <code>selected</code> or <code>group</code>. Backups made before saved clients existed have no <code>book</code> or <code>replies</code>, and still open.</td></tr>
 </tbody></table></div>
 <p>The work is done by the browser's built-in Web Crypto. A wrong password and a changed or damaged file fail in the same way, and the two cannot be told apart. Restoring adds the drafts next to the ones already there, and skips any draft that is already there with exactly the same contents. Up to 500 drafts are read from one backup.</p>
 <div class="note"><p>There is no way to recover a forgotten password, and a short or common password can be guessed by anyone who has the file.</p></div>

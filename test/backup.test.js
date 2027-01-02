@@ -67,7 +67,7 @@ test('restoring adds drafts and never replaces or removes one', async () => {
   assert.deepEqual(mine.sent.map((x) => x.number), ['Q-sent', 'Q-other']);
   assert.equal(mine.current, 'da');
   // The list of sent copies stays within its limit, and the ones already here come first.
-  const many = { drafts: [], sent: Array.from({ length: 60 }, (_, i) => sample({ number: 'S' + i })) };
+  const many = { drafts: [], sent: Array.from({ length: LIMITS.sent + 20 }, (_, i) => sample({ number: 'S' + i })) };
   mergeBackup(mine, many, () => 'x');
   assert.equal(mine.sent.length, LIMITS.sent);
   assert.equal(mine.sent[0].number, 'Q-sent');

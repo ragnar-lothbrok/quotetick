@@ -1,5 +1,5 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection, normalizeBook, saveToBook, itemLabel } from './core.js';
-import { html, renderTape } from './render.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection, normalizeBook, saveToBook, itemLabel, REPLIES, trimSent, normalizeReplies } from './core.js';
+import { html, renderTape, showDate } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
@@ -20,7 +20,7 @@ export function startEditor(assets) {
   const page = document.createElement('div');
   shadow.append(page);
 
-  let store = { current: '', drafts: {}, sent: [], book: { clients: [], items: [] }, theme: 'auto' };
+  let store = { current: '', drafts: {}, sent: [], replies: {}, book: { clients: [], items: [] }, theme: 'auto' };
   let q;
 
   // ---------- storage ----------
@@ -30,6 +30,7 @@ export function startEditor(assets) {
       if (s && typeof s === 'object') {
         for (const [id, d] of Object.entries(s.drafts || {})) if (/^d[a-z0-9]+$/.test(id)) store.drafts[id] = normalizeQuote(d);
         store.sent = (Array.isArray(s.sent) ? s.sent : []).map((x) => normalizeQuote(x));
+        store.replies = normalizeReplies(s.replies, store.sent);
         store.book = normalizeBook(s.book);
         store.current = s.current;
         store.theme = themeChoice(s.theme);
@@ -292,6 +293,23 @@ export function startEditor(assets) {
     } catch { say('That image could not be used. Try a PNG or JPEG.', true); }
   }
 
+  const sentBy = (sum) => store.sent.find((x) => quoteChecksum(x) === sum);
+  /** Write down the answer to a sent quote. */
+  function note(copy, reply) {
+    store.replies = normalizeReplies({ ...store.replies, [quoteChecksum(copy)]: { on: localIso(), ...reply } }, store.sent);
+    return save();
+  }
+  function drawSent(message = '') {
+    const rows = store.sent.map((x) => ({ x, sum: quoteChecksum(x), reply: store.replies[quoteChecksum(x)] || { status: 'waiting' } }));
+    const count = (s) => rows.filter((r) => r.reply.status === s).length;
+    byId('sent-list').innerHTML = String(rows.length === 0 ? html`<p class="hint">Nothing sent yet. Each quote you download is listed here, so you can follow the reply.</p>` : html`<p>${Object.entries(REPLIES).filter(([k]) => count(k)).map(([k, label]) => `${label}: ${count(k)}`).join(' · ')}</p>
+      <ul class="ledger">${rows.map(({ x, sum, reply }) => html`<li><span><strong>${x.number || 'No number'}</strong> ${x.to.name}<br><span class="hint">${[x.title, formatMoney(reply.total ?? computeTotals(x).total, x.currency), x.date && showDate(x.date),
+        reply.status === 'waiting' && x.validUntil && x.validUntil < localIso() && 'past its valid date'].filter(Boolean).join(' · ')}</span>${reply.status !== 'waiting' && html`<br><span class="hint">${REPLIES[reply.status]}${reply.on && ' on ' + showDate(reply.on)}${reply.note && ': ' + reply.note}</span>`}</span>
+        <label><span class="sr">Reply to ${x.number || x.to.name}</span><select data-reply="${sum}">${Object.entries(REPLIES).map(([k, label]) => html`<option value="${k}"${k === reply.status && html` selected`}>${label}</option>`)}</select></label>
+        <button type="button" data-act="sent-open" data-sum="${sum}" aria-label="Open a copy of ${x.number || x.to.name}">Open a copy</button>
+        <button type="button" data-act="sent-remove" data-sum="${sum}" aria-label="Remove ${x.number || x.to.name} from the list">Remove</button></li>`)}</ul>`);
+    byId('sent-msg').textContent = message;
+  }
   function drawBook(note = '') {
     const list = (what, title, empty, label) => html`<h3>${title}</h3>${store.book[what].length ? html`<ul class="ledger">${store.book[what].map((x, i) => html`<li><span>${label(x)}</span><button type="button" data-act="forget" data-list="${what}" data-i="${i}" aria-label="Remove ${x.name}">Remove</button></li>`)}</ul>` : html`<p class="hint">${empty}</p>`}`;
     byId('book-list').innerHTML = String(html`${list('clients', 'Clients', 'None yet. Fill in a client on a quote and choose Save this client.', (p) => [p.name, p.contact].filter((s) => s.trim()).join(', '))}
@@ -329,8 +347,9 @@ export function startEditor(assets) {
       const c = normalizeQuote(q);
       download(fileName(c, 'html'), 'text/html', buildQuoteFile(c, assets));
       const sum = quoteChecksum(c);
-      store.sent = [c, ...store.sent.filter((x) => quoteChecksum(x) !== sum)].slice(0, LIMITS.sent);
-      if (save()) say(`Downloaded. Its checksum is ${sum}, and a copy is kept in this browser for checking the reply.`);
+      store.sent = trimSent([c, ...store.sent.filter((x) => quoteChecksum(x) !== sum)]);
+      store.replies = normalizeReplies(store.replies, store.sent);
+      if (save()) say(`Downloaded. Its checksum is ${sum}, and a copy is kept under Sent quotes for checking the reply.`);
     },
     open() {
       if (blocked()) return;
@@ -341,15 +360,22 @@ export function startEditor(assets) {
     verify() { byId('verdict').textContent = ''; byId('verify').showModal(); },
     'run-verify'() {
       const r = checkAcceptance(store.sent, normalizeQuote(q), byId('pasted').value);
+      // A reply to a quote you downloaded is noted in the list of sent quotes.
+      const status = { match: 'accepted', changes: 'changes', declined: 'declined' }[r.status];
+      const noted = status && r.source === 'download' && note(r.copy, { status, total: r.total ?? null, note: r.note ?? '' });
+      const line = noted && html`<p>Marked as "${REPLIES[status]}" under Sent quotes.</p>`;
+      const said = r.note ? html`<p>They wrote: ${r.note}</p>` : html`<p>They did not write anything with it.</p>`;
       const against = r.source === 'download' ? 'a quote you downloaded' : 'the draft that is open';
       byId('verdict').innerHTML = String({
-        match: () => html`<strong class="good">This matches ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}: ${formatMoney(r.total, r.copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}${l.item.qtyAdjust && ` (${qtyText(l.qty, l.item.unit)})`}</li>`)}</ul>`,
+        match: () => html`<strong class="good">This matches ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}: ${formatMoney(r.total, r.copy.currency)}</p><ul>${r.lines.map((l) => html`<li>${l.item.name}${l.item.qtyAdjust && ` (${qtyText(l.qty, l.item.unit)})`}</li>`)}</ul>${line}`,
+        changes: () => html`<strong>The client wants changes to ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}</p>${said}${line}`,
+        declined: () => html`<strong>The client declined ${against}.</strong><p>${r.copy.number} for ${r.copy.to.name}</p>${said}${line}`,
         mismatch: () => html`<strong class="bad">This does not match ${against}.</strong><ul>${r.problems.map((x) => html`<li>${x}</li>`)}</ul>`,
         'no-code': () => html`<strong class="bad">No check code was found.</strong><p>Paste the whole summary, including the last line that starts with "Check code".</p>`,
         'not-found': () => html`<strong class="bad">The original quote was not found, so nothing was compared.</strong>
           <p>No downloaded quote in this browser has the checksum ${r.checksum}, and neither does the open draft.</p>
           ${r.sameNumber && html`<p>You do have a quote numbered ${r.sameNumber}, but its contents are different. The client may have an earlier version, or the file or check code may have been changed.</p>`}
-          <p>This browser keeps the last ${LIMITS.sent} downloads. If you have the file you sent, import it from the More menu and check again.</p>`,
+          <p>This browser keeps up to ${LIMITS.sent} downloads. If you have the file you sent, import it from the More menu and check again.</p>`,
       }[r.status]());
     },
     'save-client'() {
@@ -366,6 +392,17 @@ export function startEditor(assets) {
       if (result === 'full') return say(`The price list is full at ${LIMITS.book} items. Remove one first.`, true);
       renderForm();
       if (save()) say(`${result === 'added' ? 'Added' : 'Updated'} ${it.name.trim()} in the price list at ${formatMoney(it.price, q.currency)}.`);
+    },
+    sent() { drawSent(); byId('sent').showModal(); },
+    'sent-open'(b) {
+      addDraft(sentBy(b.dataset.sum));
+      byId('sent').close(); say('Opened a copy as a new draft. The quote you sent is not changed.'); redraw();
+    },
+    'sent-remove'(b) {
+      const gone = sentBy(b.dataset.sum);
+      store.sent = store.sent.filter((x) => x !== gone);
+      store.replies = normalizeReplies(store.replies, store.sent);
+      save(); drawSent(`Removed ${gone.number || 'the quote'} from this list. A reply to it can no longer be checked here.`);
     },
     book() { drawBook(); byId('book').showModal(); },
     'forget'(b) {
@@ -473,6 +510,13 @@ export function startEditor(assets) {
     update(true);
     if (!store.drafts[chosen]) return;
     store.current = chosen; q = store.drafts[chosen]; say(''); redraw();
+  });
+  byId('sent').addEventListener('change', (e) => {
+    const sum = e.target.dataset.reply;
+    if (!sum) return;
+    note(sentBy(sum), { status: e.target.value, total: null, note: '' });
+    drawSent('Saved.');
+    byId('sent').querySelector(`[data-reply="${sum}"]`).focus();
   });
   byId('theme').addEventListener('change', (e) => { store.theme = themeChoice(e.target.value); applyTheme(); save(); });
   byId('confirm').addEventListener('close', (e) => {

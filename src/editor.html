@@ -37,13 +37,14 @@
       <button type="button" data-act="import">Import a draft or quote file</button>
       <button type="button" data-act="save-json">Save draft as JSON</button>
       <button type="button" data-act="sample">Add the sample quote</button>
+      <button type="button" data-act="sent">Sent quotes</button>
       <button type="button" data-act="book">Saved clients and items</button>
       <button type="button" data-act="backup">Back up all drafts</button>
       <button type="button" data-act="restore">Restore a backup</button>
       <button type="button" data-act="delete">Delete this draft</button>
     </div></details>
     <label class="theme"><span class="sr">Colours</span><select id="theme"><option value="auto">Auto colours</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-    <button type="button" data-act="verify">Check an acceptance</button>
+    <button type="button" data-act="verify">Check a reply</button>
     <button type="button" class="primary" data-act="export">Download quote</button>
   </div>
   <input type="file" id="import-file" accept=".json,.html,application/json,text/html" hidden>
@@ -65,7 +66,7 @@
       <li>Add the items, then any packages or add-ons the client may choose. Enter the tax rate on each.</li>
       <li>Watch the running total and check the client's sheet.</li>
       <li>Choose <strong>Download quote</strong> and send the file by email or chat.</li>
-      <li>When the client sends back their summary, paste it into <strong>Check an acceptance</strong>.</li></ol></div>
+      <li>When the client sends back their summary, paste it into <strong>Check a reply</strong>.</li></ol></div>
   <div><h2>Questions people ask</h2>
     <h3>Is it free, and do I need an account?</h3><p>It is free and open source, and there is no account. Your drafts stay in your browser.</p>
     <h3>How does the client open the quote?</h3><p>It is one HTML file. It opens in any current web browser, on a phone or a computer, and works without an internet connection. They can also print it or save it as a PDF.</p>
@@ -75,12 +76,16 @@
     <h3>Is the client's acceptance a signature?</h3><p>No. The summary shows what they chose, and the check tells you whether it agrees with your copy. It does not prove who sent it, so get a signed agreement if the amount matters.</p></div>
 </div></section>
 <footer class="foot"><p>Drafts are kept in this browser only. Quotetick does not give tax advice, and a quote is not a tax invoice. <a href="https://github.com/ragnar-lothbrok/quotetick">Source and documentation</a></p></footer>
-<dialog id="verify"><form method="dialog"><h2>Check an acceptance</h2>
-  <p>Paste the summary your client sent. It is compared with your own copy: one of the last 40 quotes downloaded from this browser, or the open draft if it is the same quote.</p>
+<dialog id="verify"><form method="dialog"><h2>Check a reply</h2>
+  <p>Paste the summary your client sent. It is compared with your own copy: a quote listed under Sent quotes, or the open draft if it is the same quote. It can be an acceptance, a request for changes or a decline.</p>
   <label>Summary from the client<textarea id="pasted" rows="9"></textarea></label>
   <div id="verdict" role="status"></div>
   <p class="hint">A match means the options and amounts agree with your copy. It does not prove who sent the text.</p>
   <div class="row-actions"><button type="button" class="primary" data-act="run-verify">Check</button><button value="close">Close</button></div></form></dialog>
+<dialog id="sent"><form method="dialog"><h2>Sent quotes</h2>
+  <div id="sent-list"></div>
+  <div id="sent-msg" class="dialog-msg" role="status"></div>
+  <div class="row-actions"><button value="close">Close</button></div></form></dialog>
 <dialog id="book"><form method="dialog"><h2>Saved clients and items</h2>
   <p>These are kept in this browser, apart from your drafts. Deleting a draft does not remove them.</p>
   <div id="book-list"></div>

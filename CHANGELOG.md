@@ -4,6 +4,8 @@ Newest first. Quotes and drafts from any earlier version keep working, and keep 
 
 ## January 2027
 
+- The client can ask for changes or decline, as well as accept. Check an acceptance is now called Check a reply, and reads all three.
+- A list of sent quotes with the reply to each. It keeps up to 200, where 40 were kept before.
 - Saved clients and a price list, with their own list under More. A backup includes them.
 - A new look for the editor, the quote and the documentation, with a tape that shows the running total, and light and dark colours.
 

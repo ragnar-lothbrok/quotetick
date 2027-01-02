@@ -33,7 +33,7 @@ export const OUTSIDE_INDIA = '96';
 // Union territories where the local half of the tax is UTGST rather than SGST.
 const UTGST_CODES = ['04', '26', '31', '35', '38', '97'];
 
-export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 40, book: 500 };
+export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 200, sentChars: 2500000, book: 500 };
 
 // ---------- integer arithmetic ----------
 
@@ -586,6 +586,28 @@ export function buildAcceptance(q, sel, { name = '', note = '', when = '' } = {}
   return out.join('\n');
 }
 
+const NO_CHANGES_YET = '(not written yet)';
+const NO_REASON = '(none given)';
+/** The client's other two answers. They carry the checksum, so the sender can see which quote they are about. */
+export function buildReply(q, sel, { kind = 'accept', name = '', note = '', when = '' } = {}) {
+  if (kind === 'accept') return buildAcceptance(q, sel, { name, note, when });
+  const one = (s) => s.replace(/\s+/g, ' ').trim();
+  const changes = kind === 'changes';
+  const t = computeTotals(q, sel);
+  const m = (n) => formatMoney(n, q.currency);
+  const out = [
+    `${changes ? 'Changes wanted to' : 'Declined:'} quote ${one(q.number) || '(no number)'}${q.title ? ' - ' + one(q.title) : ''}`,
+    `From: ${one(q.from.name)}`, `Client: ${one(q.to.name)}`, '',
+    `${changes ? 'What to change' : 'Reason'}: ${one(note) || (changes ? NO_CHANGES_YET : NO_REASON)}`,
+  ];
+  if (changes) out.push('', 'Ticked at the moment:', ...t.lines.map((l) => `- ${one(l.item.name)}${l.item.qtyAdjust ? ` (${one(qtyText(l.qty, l.item.unit))})` : ''}: ${m(l.net)}`), `Total: ${m(t.total)}`);
+  out.push('');
+  if (one(name)) out.push(`Sent by: ${one(name)}`);
+  if (when) out.push(`Date: ${when}`);
+  out.push(`Check code: QTR/${quoteChecksum(q)}/${changes ? 'changes' : 'declined'}`);
+  return out.join('\n');
+}
+
 /** Read the check code out of a pasted summary, even if an email client quoted or wrapped it. */
 export function parseAcceptance(pasted) {
   const flat = String(pasted ?? '').replace(/^[>\s]+/gm, '').replace(/\s+/g, '');
@@ -644,17 +666,44 @@ export function verifyAcceptance(q, pasted) {
   return { ok: !problems.length, problems, selection: sel, total: t.total, lines: t.lines };
 }
 
+// ---------- quotes already sent ----------
+
+export const REPLIES = { waiting: 'Waiting', accepted: 'Accepted', changes: 'Changes wanted', declined: 'Declined' };
+
+/** The newest copies that fit: at most LIMITS.sent of them, and not so many that they crowd out the drafts. */
+export function trimSent(sent) {
+  let room = LIMITS.sentChars;
+  return sent.slice(0, LIMITS.sent).filter((x, i) => { room -= JSON.stringify(x).length; return i === 0 || room >= 0; });
+}
+
+/** What is known about each sent quote, by checksum. Entries for quotes that are no longer kept are dropped. */
+export function normalizeReplies(raw, sent) {
+  const out = {};
+  for (const sum of sent.map(quoteChecksum)) {
+    const r = obj(Object.hasOwn(obj(raw), sum) ? raw[sum] : null);
+    if (!Object.hasOwn(REPLIES, r.status) || r.status === 'waiting') continue;
+    out[sum] = { status: r.status, on: isoDate(r.on), total: r.status === 'accepted' && Number.isSafeInteger(r.total) && r.total >= 0 ? r.total : null, note: text(r.note, 1000) };
+  }
+  return out;
+}
+
 /**
  * Find the quote a pasted summary belongs to, then check it.
  * A summary is only ever compared with a copy that has the same checksum. If there is none, the status is
  * 'not-found' and nothing is compared, because differences from some other quote would mean nothing.
  */
 export function checkAcceptance(sent, draft, pasted) {
-  const code = parseAcceptance(pasted);
+  const reply = /QTR\/([0-9a-f]{4}(?:-[0-9a-f]{4}){3})\/(changes|declined)/.exec(String(pasted ?? '').replace(/^[>\s]+/gm, '').replace(/\s+/g, ''));
+  const code = parseAcceptance(pasted) || (reply && { checksum: reply[1], reply: reply[2] });
   if (!code) return { status: 'no-code' };
   const has = (x) => quoteChecksum(x) === code.checksum;
   const kept = sent.find(has);
   const copy = kept || (has(draft) ? draft : null);
+  if (copy && code.reply) {
+    const said = /^[>\s]*(?:What to change|Reason): *([^]*?)\n[>\s]*\n/m.exec(String(pasted).replace(/\r\n?/g, '\n') + '\n\n');
+    const note = text(said ? said[1].replace(/\n[>\s]*/g, ' ') : '', 1000).trim();
+    return { status: code.reply, source: kept ? 'download' : 'draft', copy, note: [NO_CHANGES_YET, NO_REASON].includes(note) ? '' : note };
+  }
   if (copy) {
     const result = verifyAcceptance(copy, pasted);
     return { status: result.ok ? 'match' : 'mismatch', source: kept ? 'download' : 'draft', copy, ...result };

@@ -97,7 +97,7 @@ test('package groups are separate choices on the page', () => {
   const body = markup(file(optionsQuote()));
   assert.equal(count(body, /type="radio" name="ql-package" /g), 2);
   assert.equal(count(body, /type="radio" name="ql-package-g1" /g), 2);
-  assert.equal(count(body, /type="radio"[^>]* checked/g), 2);
+  assert.equal(count(body, /type="radio" name="ql-package[^>]* checked/g), 2);
   assert.ok(body.indexOf('<legend>Choose a package</legend>') < body.indexOf('<legend>Hosting plan</legend>'));
   assert.ok(body.indexOf('<legend>Hosting plan</legend>') < body.indexOf('<legend>Optional add-ons</legend>'));
   // An empty group is not shown.

@@ -1,4 +1,4 @@
-import { normalizeQuote, buildAcceptance, quoteChecksum, parseScaled, fitsQty, lineNet, qtyOf, qtyText, formatMoney, computeTotals } from './core.js';
+import { normalizeQuote, buildReply, quoteChecksum, parseScaled, fitsQty, lineNet, qtyOf, qtyText, formatMoney, computeTotals } from './core.js';
 import { renderQuote, renderFigures, readableOn, showDate, qtyRange } from './render.js';
 
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -34,9 +34,11 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
   };
   const summary = $('summary');
   const refresh = () => {
-    summary.value = buildAcceptance(q, selection(), { name: $('name').value, note: $('note').value, when: showDate(localToday()) });
+    const kind = root.querySelector('input[name="ql-reply"]:checked').value;
+    $('note-label').textContent = { accept: 'Note (optional)', changes: 'What would you like changed?', decline: 'Reason (optional)' }[kind];
+    summary.value = buildReply(q, selection(), { kind, name: $('name').value, note: $('note').value, when: showDate(localToday()) });
     if (/^[^\s@?&,;:<>"]+@[^\s@?&,;:<>"]+$/.test(q.from.email)) {
-      const subject = `Acceptance of quote ${q.number}`;
+      const subject = `${{ accept: 'Acceptance of', changes: 'Changes wanted to', decline: 'Declined:' }[kind]} quote ${q.number}`;
       $('mail').href = `mailto:${encodeURIComponent(q.from.email).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(summary.value.replace(/\n/g, '\r\n'))}`;
       $('mail').hidden = false;
     }
@@ -46,6 +48,7 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
 
   article.addEventListener('change', (e) => {
     if (/^ql-(package|addon)/.test(e.target.name)) redraw();
+    else if (e.target.name === 'ql-reply') refresh();
   });
   article.addEventListener('input', (e) => {
     if (e.target === $('name') || e.target === $('note')) return refresh();

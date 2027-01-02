@@ -26,7 +26,9 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **Indian number formatting.** Lakh and crore grouping for INR, the total in words, and eight other currencies.
 - **Discounts, validity date, payment milestones and terms.**
 - **One file to send.** The exported quote is a single HTML file with no outside requests. The client can print it or save it as a PDF.
-- **An acceptance check.** Paste the client's summary back into the editor to compare it with your own copy.
+- **Three ways to reply.** The client can accept, ask for changes or decline, and sends back a short text either way.
+- **A reply check.** Paste that text into the editor. An acceptance is compared with your own copy, line by line.
+- **A list of sent quotes.** See which ones are waiting, accepted, need changes or were declined, and open a copy of any of them.
 - **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
 - **Saved clients and a price list.** Keep the clients and items you use often, or copy them from any other draft.
 - **Light and dark.** The editor follows your system, or you can choose. The quote itself stays white paper.
@@ -37,8 +39,8 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 1. Open the editor. It starts with a sample from a made-up studio. Choose **New** for a blank quote.
 2. Fill in your business, the client, the scope and the prices. The preview shows what the client will see.
 3. Choose **Download quote** and send the HTML file to your client, or put it on any web host.
-4. The client opens it, picks a package, ticks add-ons and sees the total change. They can print it, save it as a PDF, or copy a short acceptance summary to send back.
-5. Paste that summary into **Check an acceptance**. Quotetick compares it with the copy you downloaded.
+4. The client opens it, picks a package, ticks add-ons and sees the total change. They can print it, save it as a PDF, or copy a short summary to send back. They can also ask for changes or decline.
+5. Paste that summary into **Check a reply**. Quotetick compares it with the copy you downloaded.
 
 Some email services block HTML attachments, and some phone mail apps show them without running scripts. The client can then still read the quote, but not change the options. If that happens, ask them to open the file in a browser, or send a link to it instead.
 
@@ -63,6 +65,12 @@ Choose **Save this client** in the client section, or **Save to price list** und
 Saving a client with the same name and contact person, or an item with the same name and currency, updates the saved entry. Quotes that already use it do not change. **More → Saved clients and items** shows everything saved and lets you remove it.
 
 Saved entries stay in this browser until you remove them, even after the draft they came from is deleted. Clients and items that you have not saved are only read from your drafts, so they go when the draft goes.
+
+### Following the replies
+
+**More → Sent quotes** lists every quote you downloaded, newest first, with its total and the reply. When you paste a client's text into **Check a reply**, the entry is marked for you: accepted if everything agrees with your copy, or changes wanted or declined, with what the client wrote. You can also set it by hand, for a reply that came by phone. **Open a copy** starts a new draft from what you sent and leaves the sent quote as it was.
+
+A request for changes or a decline is only a message. Its check code shows which quote it is about, and nothing is compared.
 
 ### Backing up every draft
 
@@ -127,7 +135,7 @@ The tests check these sums on 4,000 generated quotes with prices before tax and 
 
 Every exported quote carries a checksum: the first 16 characters of the SHA-256 of everything in the quote. The acceptance summary includes it, along with the options chosen and the total.
 
-**Check an acceptance** first finds your copy of the quote by its checksum. It looks through the last 40 quotes you downloaded in this browser, then at the open draft. It makes sure the summary has one package from each group and that every quantity the client chose is within your limits. It then works out the total again from your own prices, and compares the item lines.
+**Check a reply** first finds your copy of the quote by its checksum. It looks through the quotes you downloaded in this browser, then at the open draft. It makes sure the summary has one package from each group and that every quantity the client chose is within your limits. It then works out the total again from your own prices, and compares the item lines.
 
 What this does:
 
@@ -160,7 +168,7 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - A quantity the client changes must be a number between your lowest and highest, in the steps you set. There are no price breaks by quantity.
 - You can save up to 500 clients and 500 items. They are not shared between browsers, except through a backup.
 - A backup with a forgotten password cannot be opened by anyone.
-- **Check an acceptance** remembers the last 40 quotes downloaded in this browser. For an older one, or one sent from another computer, import the file you sent and check again.
+- **Sent quotes** keeps the newest 200 downloads in this browser, or fewer if they have large logos, so that they do not crowd out your drafts. For an older one, or one sent from another computer, import the file you sent and check again.
 - A quote can have up to 200 items (fixed items, packages and add-ons together) and 200 payment milestones.
 - The interface is in English only.
 - It needs a current browser (2023 or later).
@@ -247,12 +255,14 @@ sequenceDiagram
   Quote->>Quote: Compare the stored checksum with the data
   Client->>Quote: Pick packages, tick add-ons, set quantities
   Quote->>Quote: computeTotals and redraw the figures
-  Quote-->>Client: Acceptance summary ending in a check code
+  Client->>Quote: Accept, ask for changes or decline
+  Quote-->>Client: Summary ending in a check code
   Client->>Sender: Send the summary by email or chat
-  Sender->>Editor: Paste the summary into Check an acceptance
+  Sender->>Editor: Paste the summary into Check a reply
   Editor->>Store: Find the sent copy with the same checksum
   Editor->>Editor: checkAcceptance works the total out again
-  Editor-->>Sender: Match, mismatch with reasons, or original not found
+  Editor->>Store: Note the reply next to the sent copy
+  Editor-->>Sender: Match, mismatch with reasons, changes wanted, declined, or original not found
 ```
 
 ### Data model
@@ -262,7 +272,7 @@ There is no database. Everything is one structure, the quote, held as a plain ob
 ```mermaid
 erDiagram
   STORE ||--o{ QUOTE : "drafts, by draft id"
-  STORE ||--o{ QUOTE : "sent, last 40 downloads"
+  STORE ||--o{ QUOTE : "sent, newest 200 downloads"
   STORE ||--o{ PARTY : "saved clients, up to 500"
   STORE ||--o{ ITEM : "price list, up to 500"
   QUOTE ||--|| PARTY : "from"
@@ -346,7 +356,7 @@ Totals, tax lines and the checksum are never stored. They are worked out from th
 
 Where state is kept:
 
-- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, a copy of each of the last 40 quotes downloaded, the clients and items you saved, and your choice of light or dark colours. On the documentation pages that choice is not saved.
+- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, a copy of each of the newest quotes downloaded (up to 200) with the reply you noted, the clients and items you saved, and your choice of light or dark colours. On the documentation pages that choice is not saved.
 - **In the quote file**: the quote data sits inside the file. The client's choices live only in the page while it is open. Nothing is saved, and reloading the file starts again from the sender's defaults.
 - **Nowhere else**: not in the URL, not in cookies, and not on any server.
 
@@ -357,7 +367,7 @@ Files written and read:
 | Quote file, `.html` | Download quote | The client's browser; the editor's import | The quote as markup, the quote data with its checksum, a style sheet and a script |
 | Draft, `.json` | Save draft as JSON | The editor's import | One quote object |
 | Backup, `.json` | Back up all drafts | Restore a backup | Every draft, sent copy, and saved client and item, locked with a password |
-| Acceptance summary, plain text | The quote file | Check an acceptance | The chosen items and amounts, ending in a check code |
+| Reply, plain text | The quote file | Check a reply | An acceptance with the chosen items and amounts, a request for changes, or a decline. Each ends in a check code |
 
 Anything read back in, whether from storage, a file or a backup, goes through `normalizeQuote` first: unknown fields are dropped and missing or invalid ones get their default. The fields, limits, checksum, check code and backup file are described one by one on the [file format page](https://ragnar-lothbrok.github.io/quotetick/docs/format.html).
 

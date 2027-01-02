@@ -1,5 +1,5 @@
 // One password-protected file holding every draft. Uses the browser's own Web Crypto; nothing is sent anywhere.
-import { normalizeQuote, normalizeBook, saveToBook, quoteChecksum, LIMITS } from './core.js';
+import { normalizeQuote, normalizeBook, saveToBook, normalizeReplies, trimSent, quoteChecksum, LIMITS } from './core.js';
 
 export const BACKUP = { format: 'quotetick-backup', version: 1, iterations: 600000, minPassword: 8, maxDrafts: 500 };
 
@@ -21,13 +21,13 @@ function problem(code) {
   return e;
 }
 
-/** The backup file as text. `store` is { drafts: { id: quote }, sent: [quote], book: { clients, items } }. */
+/** The backup file as text. `store` is { drafts: { id: quote }, sent: [quote], book: { clients, items }, replies }. */
 export async function sealBackup(store, password) {
   if (typeof password !== 'string' || password.length < BACKUP.minPassword) throw problem('short');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await backupKey(password, salt, BACKUP.iterations);
-  const plain = new TextEncoder().encode(JSON.stringify({ drafts: Object.values(store.drafts).map((d) => normalizeQuote(d)), sent: store.sent, book: normalizeBook(store.book) }));
+  const plain = new TextEncoder().encode(JSON.stringify({ drafts: Object.values(store.drafts).map((d) => normalizeQuote(d)), sent: store.sent, book: normalizeBook(store.book), replies: normalizeReplies(store.replies, store.sent) }));
   const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
   return JSON.stringify({
     format: BACKUP.format, version: BACKUP.version, kdf: 'PBKDF2-SHA-256', iterations: BACKUP.iterations, cipher: 'AES-256-GCM',
@@ -38,7 +38,7 @@ export async function sealBackup(store, password) {
 export const looksLikeBackup = (value) => Boolean(value) && typeof value === 'object' && value.format === BACKUP.format;
 
 /**
- * Open a backup. Resolves to { drafts: [quote], sent: [quote], book }, everything normalised.
+ * Open a backup. Resolves to { drafts: [quote], sent: [quote], book, replies }, everything normalised.
  * Rejects with an error whose `code` is 'not-backup' (some other file) or 'locked' (wrong password, or the
  * file was changed or damaged; the two cannot be told apart).
  */
@@ -56,7 +56,8 @@ export async function openBackup(fileText, password) {
     inside = JSON.parse(new TextDecoder().decode(plain));
   } catch { throw problem('locked'); }
   const quotes = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []).map((x) => normalizeQuote(x));
-  return { drafts: quotes(inside?.drafts, BACKUP.maxDrafts), sent: quotes(inside?.sent, LIMITS.sent), book: normalizeBook(inside?.book) };
+  const sent = quotes(inside?.sent, LIMITS.sent);
+  return { drafts: quotes(inside?.drafts, BACKUP.maxDrafts), sent, replies: normalizeReplies(inside?.replies, sent), book: normalizeBook(inside?.book) };
 }
 
 /**
@@ -75,7 +76,8 @@ export function mergeBackup(store, backup, newId) {
     added++;
   }
   const sent = new Set(store.sent.map((x) => quoteChecksum(x)));
-  store.sent = [...store.sent, ...backup.sent.filter((x) => !sent.has(quoteChecksum(x)))].slice(0, LIMITS.sent);
+  store.sent = trimSent([...store.sent, ...backup.sent.filter((x) => !sent.has(quoteChecksum(x)))]);
+  store.replies = normalizeReplies({ ...backup.replies, ...store.replies }, store.sent);
   // A saved client or item that is already here stays as it is.
   const here = normalizeBook(store.book);
   let saved = 0;
