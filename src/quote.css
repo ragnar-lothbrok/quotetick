@@ -94,6 +94,7 @@ body { margin: 0; background: #d5d9e3 repeating-linear-gradient(90deg, transpare
 .ql-row { display: flex; justify-content: space-between; gap: 20px; padding: 4px 0; }
 .ql-row dd { margin: 0; white-space: nowrap; font-family: var(--figures); font-size: .95em; }
 .ql-grand { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--ink); font-size: 26px; font-weight: 700; }
+.ql .ql-reverse { margin-top: 10px; }
 .ql-words { font-size: 14px; color: var(--muted); }
 .ql-milestones { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
 .ql-milestones li { display: grid; grid-template-columns: 1fr 60px minmax(110px, auto); gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }

@@ -1,4 +1,4 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection, saveToBook, itemLabel, REPLIES, trimSent, normalizeReplies } from './core.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, isTaxed, defaultSelection, saveToBook, itemLabel, REPLIES, trimSent, normalizeReplies } from './core.js';
 import { html, renderTape, showDate } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
@@ -76,8 +76,8 @@ export function startEditor(assets) {
 
   // ---------- form ----------
   const digits = () => CURRENCIES[q.currency].digits;
-  const scale = { money: () => digits(), qty: () => 3, pct: () => 2 };
-  const cap = { money: LIMITS.money, qty: LIMITS.qty, pct: 10000 };
+  const scale = { money: () => digits(), qty: () => 3, pct: () => 2, cess: () => 2 };
+  const cap = { money: LIMITS.money, qty: LIMITS.qty, pct: 10000, cess: 50000 };
   const get = (path) => path.split('.').reduce((o, k) => o[k], q);
   const set = (path, v) => { const ks = path.split('.'); const last = ks.pop(); ks.reduce((o, k) => o[k], q)[last] = v; };
 
@@ -112,10 +112,10 @@ export function startEditor(assets) {
     const what = { fixed: 'item', addon: 'add-on', package: 'package' }[it.kind];
     return html`<div class="item" data-item="${it.id}"><div class="grid">
       ${field('Name', p + 'name', { cls: 'w4' })}
-      ${number(q.tax.inclusive && q.tax.mode !== 'none' ? 'Price each, with tax' : 'Price each', p + 'price', 'money')}
+      ${number(q.tax.inclusive && isTaxed(q) ? 'Price each, with tax' : 'Price each', p + 'price', 'money')}
       ${field('Description', p + 'detail', { cls: 'w6', max: 2000 })}
       ${number('Quantity', p + 'qty', 'qty')}${field('Unit (optional)', p + 'unit', { cls: 'w2', max: 20 })}${number('Discount %', p + 'discount', 'pct')}
-      ${q.tax.mode !== 'none' && number('Tax rate %', p + 'rate', 'pct')}${q.tax.mode === 'gst' && field('HSN/SAC (optional)', p + 'code', { cls: 'w2', max: 12 })}
+      ${isTaxed(q) && number('Tax rate %', p + 'rate', 'pct')}${q.tax.mode === 'gst' && html`${field('HSN/SAC (optional)', p + 'code', { cls: 'w2', max: 12 })}${cessOpen() && number('Cess %', p + 'cess', 'cess')}`}
       ${check('The client can change the quantity', p + 'qtyAdjust')}
       ${it.qtyAdjust && html`${number('Lowest quantity', p + 'qtyMin', 'qty')}${number('Highest quantity', p + 'qtyMax', 'qty')}${number('In steps of', p + 'qtyStep', 'qty')}
         ${it.breaks.map((b, n) => html`<div class="break">${number('From quantity', `${p}breaks.${n}.from`, 'qty')}${number('Price each', `${p}breaks.${n}.price`, 'money')}<button type="button" data-act="remove-break" data-i="${i}" data-n="${n}" aria-label="Remove the price from ${unscale(b.from, 3)}">Remove</button></div>`)}
@@ -147,28 +147,35 @@ export function startEditor(assets) {
       ${first.length > 0 && html`<div class="row-actions pgroup"><button type="button" data-act="add-group">Add another group of packages</button><span class="hint">For a second choice, such as a hosting plan next to a design package.</span></div>`}</section>`;
   }
 
+  const cessOpen = () => q.tax.mode === 'gst' && (cessFor === store.current || q.items.some((it) => it.cess > 0));
+  let cessFor = ''; // the draft whose cess boxes are open, even if every rate is still 0
   function renderForm() {
     const active = document.activeElement?.dataset?.p;
     const gst = q.tax.mode === 'gst';
+    const indian = gst || q.tax.mode === 'composition';
     form.innerHTML = String(html`<p class="sheet-name">Your copy<span>Fill this in. The client's sheet and the running total follow as you type.</span></p>
       <section class="issues" id="issues" aria-live="polite"></section>
       <section><h2>Quote</h2><div class="grid">${field('Title', 'title', { cls: 'w4' })}${field('Quote number', 'number', { cls: 'w2', max: 60 })}
         ${field('Date', 'date', { type: 'date', cls: 'w2' })}${field('Valid until', 'validUntil', { type: 'date', cls: 'w2' })}${select('Currency', 'currency', Object.keys(CURRENCIES).map((c) => [c, c]), 'w2')}</div></section>
-      ${partyFields('from', 'Your business', gst)}${partyFields('to', 'Client', gst)}
-      <section><h2>Tax</h2><div class="grid">${select('Tax type', 'tax.mode', [['gst', 'Indian GST'], ['single', 'VAT, sales tax or other single tax'], ['none', 'No tax']], 'w6')}
-        ${gst && html`${select('Place of supply', 'tax.placeOfSupply', stateOptions([[OUTSIDE_INDIA, 'Outside India (96)']]), 'w6')}${check('Use IGST even within one state (for example, a supply to an SEZ unit)', 'tax.forceInter')}`}
+      ${partyFields('from', 'Your business', indian)}${partyFields('to', 'Client', indian)}
+      <section><h2>Tax</h2><div class="grid">${select('Tax type', 'tax.mode', [['gst', 'Indian GST'], ['composition', 'Indian GST, composition scheme'], ['single', 'VAT, sales tax or other single tax'], ['none', 'No tax']], 'w6')}
+        ${gst && html`${select('Place of supply', 'tax.placeOfSupply', stateOptions([[OUTSIDE_INDIA, 'Outside India (96)']]), 'w6')}${check('Use IGST even within one state (for example, a supply to an SEZ unit)', 'tax.forceInter')}
+          ${check('The client pays the tax under reverse charge', 'tax.reverse')}
+          <label class="check w6"><input type="checkbox" data-cess${cessOpen() && html` checked`}><span>Some items carry cess as a percentage</span></label>`}
         ${q.tax.mode === 'single' && field('Name of the tax', 'tax.label', { max: 30 })}
-        ${q.tax.mode !== 'none' && check('The prices I type already include tax', 'tax.inclusive')}
+        ${isTaxed(q) && !q.tax.reverse && check('The prices I type already include tax', 'tax.inclusive')}
         ${check('Round the total to a whole ' + CURRENCIES[q.currency].major[0].toLowerCase(), 'roundTotal')}</div>
-        ${q.tax.mode !== 'none' && html`<p class="hint">You enter the rate on each item. Quotetick does not know which rate or place of supply is right for your work.</p>`}
-        ${q.tax.mode !== 'none' && q.tax.inclusive && html`<p class="hint">The tax is worked back out of each price. The taxable value is whatever is left, so the client pays exactly the price you typed.</p>`}</section>
+        ${isTaxed(q) && html`<p class="hint">You enter the rate on each item. Quotetick does not know which rate or place of supply is right for your work.</p>`}
+        ${q.tax.mode === 'composition' && html`<p class="hint">No tax is added. The quote carries the words "Composition taxable person, not eligible to collect tax on supplies".</p>`}
+        ${(q.tax.mode === 'composition' || q.tax.reverse || cessOpen()) && html`<p class="hint">How Quotetick handles cess, reverse charge and the composition scheme has not been reviewed by a tax professional. Check with yours before you send the quote.</p>`}
+        ${isTaxed(q) && q.tax.inclusive && !q.tax.reverse && html`<p class="hint">The tax is worked back out of each price. The taxable value is whatever is left, so the client pays exactly the price you typed.</p>`}</section>
       <section><h2>Scope</h2><div class="grid">${area('What you will do', 'scope', 8, 'Leave a blank line between paragraphs. Start a line with "- " for a bullet.')}</div></section>
       ${group('fixed', 'Included items', 'Add an item', '')}
       ${packageSections()}
       ${group('addon', 'Optional add-ons', 'Add an add-on', 'The client can tick any number of these.')}
       <section><h2>Discount on the whole quote</h2><div class="grid">${select('Type', 'discount.type', [['none', 'No discount'], ['percent', 'Percentage'], ['amount', 'Fixed amount']], 'w2')}
         ${q.discount.type !== 'none' && html`${number(q.discount.type === 'percent' ? 'Percent' : 'Amount', 'discount.value', q.discount.type === 'percent' ? 'pct' : 'money')}${field('Label', 'discount.label', { cls: 'w2', max: 80 })}`}</div>
-        ${q.discount.type !== 'none' && html`<p class="hint">${q.tax.inclusive && q.tax.mode !== 'none' ? 'Taken off the tax-inclusive prices and shared across the chosen items by value. Tax is worked out on what is left.' : 'Taken off before tax and shared across the chosen items by value.'}</p>`}</section>
+        ${q.discount.type !== 'none' && html`<p class="hint">${q.tax.inclusive && isTaxed(q) ? 'Taken off the tax-inclusive prices and shared across the chosen items by value. Tax is worked out on what is left.' : 'Taken off before tax and shared across the chosen items by value.'}</p>`}</section>
       <section><h2>Payment milestones</h2>${q.milestones.map((x, i) => html`<div class="item"><div class="grid">${field('Milestone', `milestones.${i}.name`, { cls: 'w2' })}${field('When', `milestones.${i}.due`, { cls: 'w2' })}${number('Share %', `milestones.${i}.percent`, 'pct')}</div>
         <div class="item-foot"><span></span><div><button type="button" data-act="remove-milestone" data-i="${i}" aria-label="Remove ${x.name || 'milestone'}">Remove</button></div></div></div>`)}
         <div class="row-actions"><button type="button" data-act="add-milestone">Add a milestone</button></div></section>
@@ -211,7 +218,7 @@ export function startEditor(assets) {
     byId('tape').innerHTML = String(html`<h2>Running total</h2>
       ${t.total === 0 ? html`<p>Nothing on the tape yet. Each price you add, and each box the client ticks, prints a line here.</p>` : renderTape(clean, t)}
       <dl>${t.discount > 0 && html`<div><dt>${clean.discount.label || 'Discount'}</dt><dd>${m(-t.discount)}</dd></div>`}
-      ${t.scheme.type !== 'none' && html`<div><dt>${t.inclusive ? 'Tax, included' : 'Tax'}</dt><dd>${m(t.tax)}</dd></div>`}
+      ${t.scheme.type !== 'none' && html`<div><dt>${t.reverse ? 'Tax, paid by the client directly' : t.inclusive ? 'Tax, included' : 'Tax'}</dt><dd>${m(t.tax)}</dd></div>`}
       ${t.roundOff !== 0 && html`<div><dt>Round off</dt><dd>${m(t.roundOff)}</dd></div>`}
       <div class="tape-total"><dt>Total</dt><dd>${m(t.total)}</dd></div></dl>`);
   }
@@ -251,6 +258,11 @@ export function startEditor(assets) {
       return redraw();
     }
     if (el.dataset.copy) return copyFrom(el);
+    if (el.dataset.cess !== undefined) {
+      cessFor = el.checked ? store.current : '';
+      if (!cessFor) q.items.forEach((it) => { it.cess = 0; });
+      return redraw();
+    }
     if (el.type === 'checkbox' && el.dataset.p) {
       // Ticking a box can show or hide other fields.
       if (el.checked && el.dataset.p.endsWith('.qtyAdjust')) {
@@ -259,6 +271,7 @@ export function startEditor(assets) {
         it.qtyMax = it.qty;
         it.qtyStep = 1000;
       }
+      if (el.checked && el.dataset.p === 'tax.reverse') q.tax.inclusive = false;
       return redraw();
     }
     if (el.tagName !== 'SELECT') return;
@@ -268,6 +281,7 @@ export function startEditor(assets) {
       const conv = (n) => Math.min(LIMITS.money, change < 0 ? Math.round(n / 10 ** -change) : n * 10 ** change);
       if (change) { q.items.forEach((it) => { it.price = conv(it.price); it.breaks.forEach((b) => { b.price = conv(b.price); }); }); if (q.discount.type === 'amount') q.discount.value = conv(q.discount.value); }
     }
+    if (el.dataset.p === 'tax.mode' && el.value !== 'gst') q.tax.reverse = false;
     if (el.dataset.p === 'discount.type') q.discount.value = 0;
     set(el.dataset.p, el.value);
     if (el.dataset.p === 'to.state' && !q.tax.placeOfSupply) q.tax.placeOfSupply = el.value;
@@ -341,7 +355,7 @@ export function startEditor(assets) {
     const over = q.items.length + items.length - LIMITS.rows;
     if (over > 0) problems.unshift(`A quote can have up to ${LIMITS.rows} items. This is ${over} too many.`);
     byId('paste-out').innerHTML = String(!typed.trim() ? '' : problems.length ? html`<p class="err">Nothing will be added until this is put right:</p><ul>${problems.slice(0, 8).map((x) => html`<li>${x}</li>`)}${problems.length > 8 && html`<li>And ${problems.length - 8} more.</li>`}</ul>`
-      : html`<div class="scroll"><table><thead><tr><th>Name</th><th>Quantity</th><th>Price each</th>${q.tax.mode !== 'none' && html`<th>Tax</th>`}</tr></thead><tbody>${items.slice(0, 6).map((it) => html`<tr><td>${it.name}</td><td>${qtyText(it.qty, it.unit)}</td><td>${formatMoney(it.price, q.currency)}</td>${q.tax.mode !== 'none' && html`<td>${it.rate === null ? 'not given' : unscale(it.rate, 2) + '%'}</td>`}</tr>`)}</tbody></table></div>
+      : html`<div class="scroll"><table><thead><tr><th>Name</th><th>Quantity</th><th>Price each</th>${isTaxed(q) && html`<th>Tax</th>`}</tr></thead><tbody>${items.slice(0, 6).map((it) => html`<tr><td>${it.name}</td><td>${qtyText(it.qty, it.unit)}</td><td>${formatMoney(it.price, q.currency)}</td>${isTaxed(q) && html`<td>${it.rate === null ? 'not given' : unscale(it.rate, 2) + '%'}</td>`}</tr>`)}</tbody></table></div>
         ${items.length > 6 && html`<p class="hint">And ${items.length - 6} more.</p>`}${ignored.length > 0 && html`<p class="hint">Columns left out: ${ignored.join(', ')}.</p>`}`);
     byId('paste-go').textContent = items.length && !problems.length ? `Add ${items.length === 1 ? 'one item' : items.length + ' items'}` : 'Add items';
     byId('paste-go').disabled = !items.length || problems.length > 0;
@@ -483,7 +497,7 @@ export function startEditor(assets) {
       for (const it of q.items.slice(-items.length)) Object.assign(it, { kind: pasteKind, selected: pasteKind === 'fixed' });
       q = store.drafts[store.current] = normalizeQuote(q);
       byId('paste').close();
-      say(`Added ${items.length === 1 ? 'one item' : items.length + ' items'}. ${q.tax.mode !== 'none' && items.some((it) => it.rate === null) ? 'Some had no tax rate, so check the rate on each.' : 'Check the prices.'}`);
+      say(`Added ${items.length === 1 ? 'one item' : items.length + ' items'}. ${isTaxed(q) && items.some((it) => it.rate === null) ? 'Some had no tax rate, so check the rate on each.' : 'Check the prices.'}`);
       redraw();
       form.querySelector(`[data-item="${first}"] input`).focus();
     },

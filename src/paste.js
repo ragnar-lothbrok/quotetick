@@ -32,6 +32,7 @@ const HEADINGS = {
   price: ['price', 'unit price', 'price each', 'rate', 'cost'],
   rate: ['tax', 'tax rate', 'gst', 'gst rate', 'vat', 'vat rate', 'igst'],
   code: ['hsn', 'sac', 'hsn/sac', 'hsn code', 'sac code', 'code'],
+  cess: ['cess', 'cess rate'],
   discount: ['discount', 'discount rate', 'disc'],
 };
 export const PASTE_ORDER = ['name', 'detail', 'qty', 'unit', 'price', 'rate', 'code'];
@@ -70,7 +71,7 @@ export function readItems(pasted, currency) {
     items.push({
       name: cell('name'), detail: cell('detail'), unit: cell('unit'), code: cell('code'),
       qty: read('qty', 'quantity', 3, LIMITS.qty, 1000), price: read('price', 'price', CURRENCIES[currency].digits, LIMITS.money, 0),
-      rate: read('rate', 'tax rate', 2, 10000, null), discount: read('discount', 'discount', 2, 10000, 0),
+      rate: read('rate', 'tax rate', 2, 10000, null), cess: read('cess', 'cess rate', 2, 50000, 0), discount: read('discount', 'discount', 2, 10000, 0),
     });
   });
   return { items, problems, ignored };

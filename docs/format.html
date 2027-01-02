@@ -92,11 +92,12 @@
 <div class="scroll"><table>
 <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td><code>mode</code></td><td>text</td><td><code>gst</code>, <code>single</code> (one named tax) or <code>none</code>.</td></tr>
+<tr><td><code>mode</code></td><td>text</td><td><code>gst</code>, <code>composition</code> (GST composition scheme: no tax, with the required wording), <code>single</code> (one named tax) or <code>none</code>.</td></tr>
 <tr><td><code>label</code></td><td>text, up to 30</td><td>Name of the tax in <code>single</code> mode, such as VAT.</td></tr>
 <tr><td><code>placeOfSupply</code></td><td>text</td><td>Two-digit state code, <code>96</code> for outside India, or empty.</td></tr>
 <tr><td><code>forceInter</code></td><td>true or false</td><td>Charge IGST even when both states match.</td></tr>
 <tr><td><code>inclusive</code></td><td>true or false</td><td>Item prices already include tax. Default false. See "Prices that include tax" below.</td></tr>
+<tr><td><code>reverse</code></td><td>true or false</td><td>The client pays the GST under reverse charge, so it is shown but not added to the total. Only with <code>gst</code>, and it switches <code>inclusive</code> off. Default false.</td></tr>
 </tbody></table></div>
 
 <h3>Items</h3>
@@ -113,6 +114,7 @@
 <tr><td><code>price</code></td><td>money</td><td>Price for one. Before tax, unless <code>inclusive</code> is on in the tax settings.</td></tr>
 <tr><td><code>discount</code></td><td>percentage</td><td>Discount on this item.</td></tr>
 <tr><td><code>rate</code></td><td>percentage</td><td>Tax rate for this item.</td></tr>
+<tr><td><code>cess</code></td><td>percentage, up to 500%</td><td>Cess on the same taxable value, used only with <code>gst</code>. Default <code>0</code>.</td></tr>
 <tr><td><code>selected</code></td><td>true or false</td><td>Chosen to start with. Always true for fixed items, and true for exactly one package in each group.</td></tr>
 <tr><td><code>group</code></td><td>text</td><td>For a package: the <code>id</code> of its group in <code>packageGroups</code>. Empty means the first group. Always empty for other kinds.</td></tr>
 <tr><td><code>qtyAdjust</code></td><td>true or false</td><td>The client may change the quantity. Default false.</td></tr>
@@ -128,6 +130,7 @@
 <h3>Prices that include tax</h3>
 <p>With <code>inclusive</code> on, the price of an item is what the client pays for it, tax and all. Item discounts and the discount on the whole quote come off that price. The tax is then worked back out of each item:</p>
 <pre><code>tax = amount x rate / (100 + rate)        taxable value = amount - tax</code></pre>
+<p>An item with cess has two rates. Both are added in the lower half of the sum, and each tax uses its own rate in the upper half.</p>
 <p>Within one state, CGST and SGST are each worked out with half the rate on top and the full rate below, so they stay equal. Each tax is rounded to the nearest paisa and the taxable value is whatever is left. The amount the client pays is never changed by the rounding.</p>
 
 <h3>Discount and milestones</h3>
@@ -157,7 +160,7 @@
 <h2>The checksum</h2>
 <p>The checksum is worked out from the whole quote object:</p>
 <ol>
-<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, <code>breaks</code> when empty, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
+<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, <code>breaks</code> when empty, <code>cess</code> when 0, <code>reverse</code> when false, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
 <li>Write the rest as JSON with no spaces and with the keys of every object in alphabetical order.</li>
 <li>Take the SHA-256 of that text in UTF-8.</li>
 <li>Keep the first 16 hex digits, in groups of four joined by hyphens.</li>

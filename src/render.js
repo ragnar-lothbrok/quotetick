@@ -1,4 +1,4 @@
-import { STATES, OUTSIDE_INDIA, formatMoney, formatPercent, unscale, amountInWords, computeTotals, defaultSelection, lineNet, quoteChecksum, qtyText, qtyOf, priceAt, pickedPackages, packageGroupsOf } from './core.js';
+import { STATES, OUTSIDE_INDIA, formatMoney, formatPercent, unscale, amountInWords, computeTotals, isTaxed, defaultSelection, lineNet, quoteChecksum, qtyText, qtyOf, priceAt, pickedPackages, packageGroupsOf } from './core.js';
 
 // Every value placed in a page goes through html``. It escapes whatever it is given, unless the
 // value is itself the result of html``. There is no other way to get markup into the output.
@@ -65,8 +65,8 @@ function optionCard(q, it, sel) {
 }
 
 function taxNote(q, it) {
-  if (q.tax.mode === 'none') return '';
-  return `${q.tax.inclusive ? 'includes ' : ''}${q.tax.mode === 'gst' ? 'GST' : q.tax.label} ${formatPercent(it.rate)}`;
+  if (!isTaxed(q)) return '';
+  return `${q.tax.inclusive ? 'includes ' : ''}${q.tax.mode === 'gst' ? 'GST' : q.tax.label} ${formatPercent(it.rate)}${q.tax.mode === 'gst' && it.cess ? ` + cess ${formatPercent(it.cess)}` : ''}`;
 }
 
 const breakTexts = (q, it) => it.breaks.map((b) => `${formatMoney(b.price, q.currency)} each from ${qtyText(b.from, it.unit)}`);
@@ -99,23 +99,26 @@ export function renderFigures(q, sel) {
   const s = t.scheme;
   const columns = s.type === 'intra' ? [['CGST', 'central'], [s.local, 'local']]
     : s.type === 'single' ? [[q.tax.label, 'single']] : s.type === 'none' ? [] : [['IGST', 'integrated']];
-  const half = (r) => (s.type === 'intra' ? unscale(r.rate * 5, 3) + '%' : formatPercent(r.rate));
+  if (t.lines.some((l) => l.cessRate)) columns.push(['Cess', 'cess']);
+  const half = (r, key) => (key === 'cess' ? formatPercent(r.cessRate) : s.type === 'intra' ? unscale(r.rate * 5, 3) + '%' : formatPercent(r.rate));
   return html`<section class="ql-totals"><h2>Total for your selection</h2>${t.lines.length > 0 && renderTape(q, t)}<dl>
     ${row(t.inclusive ? 'Subtotal, tax included' : 'Subtotal', t.subtotal)}
     ${t.discount > 0 && row(q.discount.label || 'Discount', -t.discount)}
-    ${(t.discount > 0 || t.inclusive) && columns.length > 0 && row(t.inclusive ? 'Of which taxable value' : 'Taxable value', t.taxable)}
-    ${columns.map(([label, key]) => row(t.inclusive ? `Of which ${label}` : label, t[key]))}
+    ${(t.discount > 0 || t.inclusive) && !t.reverse && columns.length > 0 && row(t.inclusive ? 'Of which taxable value' : 'Taxable value', t.taxable)}
+    ${!t.reverse && columns.map(([label, key]) => row(t.inclusive ? `Of which ${label}` : label, t[key]))}
     ${t.roundOff !== 0 && row('Round off', t.roundOff)}
     ${row('Total', t.total, 'ql-grand')}</dl>
-    <p class="ql-words">${amountInWords(t.total, q.currency)}</p></section>
-    ${columns.length > 0 && t.lines.length > 0 && html`<section><h2>Tax by rate</h2><div class="ql-scroll" tabindex="0" role="region" aria-label="Tax by rate"><table class="ql-tax"><thead><tr><th>Rate</th><th>Taxable value</th>${columns.map(([label]) => html`<th>${label}</th>`)}<th>Total tax</th></tr></thead>
-    <tbody>${t.byRate.map((r) => html`<tr><td>${formatPercent(r.rate)}</td><td>${m(r.taxable)}</td>${columns.map(([, key]) => html`<td>${m(r[key])}<span class="ql-muted ql-small"> at ${half(r)}</span></td>`)}<td>${m(r.tax)}</td></tr>`)}</tbody></table></div></section>`}
+    <p class="ql-words">${amountInWords(t.total, q.currency)}</p>
+    ${t.reverse && html`<p class="ql-reverse"><strong>Tax is payable by you under reverse charge.</strong> It is not in the total. On this selection it comes to ${m(t.tax)}, which you pay to the government yourself.</p>`}</section>
+    ${columns.length > 0 && t.lines.length > 0 && html`<section><h2>${t.reverse ? 'Tax you pay under reverse charge' : 'Tax by rate'}</h2><div class="ql-scroll" tabindex="0" role="region" aria-label="Tax by rate"><table class="ql-tax"><thead><tr><th>Rate</th><th>Taxable value</th>${columns.map(([label]) => html`<th>${label}</th>`)}<th>Total tax</th></tr></thead>
+    <tbody>${t.byRate.map((r) => html`<tr><td>${formatPercent(r.rate)}</td><td>${m(r.taxable)}</td>${columns.map(([, key]) => html`<td>${m(r[key])}<span class="ql-muted ql-small"> at ${half(r, key)}</span></td>`)}<td>${m(r.tax)}</td></tr>`)}</tbody></table></div></section>`}
     ${t.milestones.length > 0 && html`<section><h2>Payments</h2><ol class="ql-milestones">${t.milestones.map((x) => html`<li><span><span class="ql-strong">${x.name}</span>${x.due && html`<span class="ql-muted">${x.due}</span>`}</span><span class="ql-muted">${formatPercent(x.percent)}</span><span class="ql-amount">${m(x.amount)}</span></li>`)}</ol></section>`}`;
 }
 
 /** The whole quote as markup. `q` must already be normalised. */
 export function renderQuote(q, sel = defaultSelection(q)) {
   const gst = q.tax.mode === 'gst';
+  const indian = gst || q.tax.mode === 'composition';
   const m = (n) => formatMoney(n, q.currency);
   const of = (kind) => q.items.filter((i) => i.kind === kind);
   const fixed = of('fixed');
@@ -125,7 +128,8 @@ export function renderQuote(q, sel = defaultSelection(q)) {
     <dl class="ql-meta"><div class="ql-number"><dt>Quote</dt><dd>${q.number || '—'}</dd></div>${q.date && html`<div><dt>Date</dt><dd>${showDate(q.date)}</dd></div>`}${q.validUntil && html`<div><dt>Valid until</dt><dd>${showDate(q.validUntil)}</dd></div>`}</dl></header>
   <div data-ql="notice" role="status"></div>
   <h1>${q.title || 'Quote'}</h1>
-  <div class="ql-parties">${partyBlock('From', q.from, gst)}${partyBlock('For', q.to, gst)}</div>
+  <div class="ql-parties">${partyBlock('From', q.from, indian)}${partyBlock('For', q.to, indian)}</div>
+  ${q.tax.mode === 'composition' && html`<p class="ql-strong">Composition taxable person, not eligible to collect tax on supplies.</p>`}
   ${gst && q.tax.placeOfSupply && html`<p class="ql-muted">Place of supply: ${stateName(q.tax.placeOfSupply)} (${q.tax.placeOfSupply})</p>`}
   ${q.scope.trim() && html`<section class="ql-prose"><h2>Scope</h2>${rich(q.scope)}</section>`}
   ${fixed.length > 0 && html`<section><h2>Included</h2><table class="ql-items"><thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Amount</th></tr></thead>
@@ -133,7 +137,7 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   <td data-label="Quantity">${it.qtyAdjust ? qtyBox(it, qtyOf(it, sel)) : qtyText(it.qty, it.unit)}</td><td data-label="Price"${it.breaks.length > 0 && html` data-price="${it.id}"`}>${m(priceAt(it, qtyOf(it, sel)))}</td><td data-label="Amount" class="ql-amount" data-amount="${it.id}">${m(lineNet(it, qtyOf(it, sel)))}</td></tr>`)}</tbody></table></section>`}
   ${packageGroupsOf(q).map((g) => html`<fieldset><legend>${g.title}</legend>${g.items.map((it) => optionCard(q, it, sel))}</fieldset>`)}
   ${addons.length > 0 && html`<fieldset><legend>Optional add-ons</legend>${addons.map((it) => optionCard(q, it, sel))}</fieldset>`}
-  ${q.tax.mode !== 'none' && html`<p class="ql-muted ql-small">${q.tax.inclusive ? 'Item prices include tax.' : 'Item prices are before tax.'}</p>`}
+  ${isTaxed(q) && html`<p class="ql-muted ql-small">${q.tax.inclusive ? 'Item prices include tax.' : 'Item prices are before tax.'}</p>`}
   <p class="ql-running" aria-live="polite"><span>Running total</span> <strong data-ql="running">${m(computeTotals(q, sel).total)}</strong></p>
   <div data-ql="figures">${renderFigures(q, sel)}</div>
   ${q.terms.trim() && html`<section class="ql-prose"><h2>Terms</h2>${rich(q.terms)}</section>`}
@@ -145,7 +149,7 @@ export function renderQuote(q, sel = defaultSelection(q)) {
     <div class="ql-actions"><button type="button" class="ql-primary" data-ql="copy">Copy summary</button><a class="ql-button" data-ql="mail" hidden>Open in email</a><button type="button" class="ql-button" data-ql="print">Print or save as PDF</button></div>
     <p data-ql="copied" role="status"></p>
     <p class="ql-muted ql-small">This summary records your reply. It is not a digital signature.</p></section>
-  <footer class="ql-foot"><p>This is a quote, not a tax invoice.${q.tax.mode !== 'none' && ' Tax is shown at the rates entered by the sender.'}</p><p>Checksum ${quoteChecksum(q)}</p></footer>
+  <footer class="ql-foot"><p>This is a quote, not a tax invoice.${isTaxed(q) && ' Tax is shown at the rates entered by the sender.'}</p><p>Checksum ${quoteChecksum(q)}</p></footer>
 </article>`;
 }
 

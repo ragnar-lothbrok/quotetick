@@ -202,6 +202,9 @@ export function normalizeQuote(raw) {
   const r = obj(raw);
   const tax = obj(r.tax);
   const disc = obj(r.discount);
+  const taxMode = oneOf(tax.mode, ['gst', 'composition', 'single', 'none'], 'gst');
+  // Under reverse charge the client pays the tax, so a price cannot already include it.
+  const reverse = taxMode === 'gst' && tax.reverse === true;
   const used = new Set();
   const ident = (v, i, prefix) => {
     let id = typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : prefix + (i + 1);
@@ -227,7 +230,7 @@ export function normalizeQuote(raw) {
     return {
       id: ident(it.id, i, 'i'), kind, name: text(it.name), detail: text(it.detail, 2000), code: text(it.code, 12).trim(),
       qty, unit: text(it.unit, 20), price: int(it.price, LIMITS.money),
-      discount: int(it.discount, 10000), rate: int(it.rate, 10000), selected, group,
+      discount: int(it.discount, 10000), rate: int(it.rate, 10000), cess: int(it.cess, 50000), selected, group,
       // When the client may change the quantity: lowest, highest and step, all in thousandths.
       qtyAdjust: adjust, qtyMin: adjust ? Math.min(int(it.qtyMin, LIMITS.qty, qty), qty) : 0,
       qtyMax: adjust ? Math.max(int(it.qtyMax, LIMITS.qty, qty), qty) : 0,
@@ -249,9 +252,9 @@ export function normalizeQuote(raw) {
       /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(r.logo) ? r.logo : '',
     from: party(r.from), to: party(r.to),
     tax: {
-      mode: oneOf(tax.mode, ['gst', 'single', 'none'], 'gst'), label: text(tax.label, 30) || 'VAT',
+      mode: taxMode, label: text(tax.label, 30) || 'VAT',
       placeOfSupply: Object.hasOwn(STATES, tax.placeOfSupply) || tax.placeOfSupply === OUTSIDE_INDIA ? tax.placeOfSupply : '',
-      forceInter: tax.forceInter === true, inclusive: tax.inclusive === true,
+      forceInter: tax.forceInter === true, inclusive: tax.inclusive === true && !reverse, reverse,
     },
     scope: text(r.scope, LIMITS.text), packageTitle: text(r.packageTitle) || 'Choose one package', packageGroups, items,
     discount: { type: dtype, value: dtype === 'none' ? 0 : int(disc.value, dtype === 'percent' ? 10000 : LIMITS.money), label: text(disc.label, 80) },
@@ -299,9 +302,12 @@ export function qtyOf(it, sel) {
   return fitsQty(it, n) ? n : it.qty;
 }
 
+/** Whether the quote shows any tax. Under the composition scheme the sender may not collect it. */
+export const isTaxed = (q) => q.tax.mode === 'gst' || q.tax.mode === 'single';
+
 /** Which taxes apply: { type: 'intra' | 'inter' | 'single' | 'none' | 'unknown', local: 'SGST' | 'UTGST' } */
 export function taxScheme(q) {
-  if (q.tax.mode !== 'gst') return { type: q.tax.mode };
+  if (q.tax.mode !== 'gst') return { type: isTaxed(q) ? 'single' : 'none' };
   const from = q.from.state;
   const pos = q.tax.placeOfSupply;
   if (!from || !pos) return { type: q.tax.forceInter ? 'inter' : 'unknown' };
@@ -335,17 +341,19 @@ export function computeTotals(q, sel = defaultSelection(q)) {
   const lines = chosen.map((it, i) => {
     const amount = nets[i] - shares[i];
     const rate = scheme.type === 'none' ? 0 : it.rate;
-    const l = { id: it.id, item: it, qty: qtys[i], net: nets[i], discountShare: shares[i], taxable: amount, rate, central: 0, local: 0, integrated: 0, single: 0 };
+    const l = { id: it.id, item: it, qty: qtys[i], net: nets[i], discountShare: shares[i], taxable: amount, rate, cessRate: q.tax.mode === 'gst' ? it.cess : 0, central: 0, local: 0, integrated: 0, single: 0, cess: 0 };
     // Before-tax prices: tax = amount x rate / 100.
-    // Tax-inclusive prices: tax = amount x rate / (100 + rate), and the taxable value is what is left,
+    // Cess is a second rate on the same taxable value.
+    // Tax-inclusive prices: tax = amount x rate / (100 + rate + cess rate), and the taxable value is what is left,
     // so the price that was typed is always the price that is charged.
-    const whole = inclusive ? 10000 + rate : 10000;
+    const whole = inclusive ? 10000 + rate + l.cessRate : 10000;
+    l.cess = mulDiv(amount, l.cessRate, whole);
     if (scheme.type === 'intra') {
       // Each half is worked out at half the rate, so CGST and SGST are always equal.
       l.central = l.local = mulDiv(amount, rate, 2 * whole);
     } else if (scheme.type === 'inter' || scheme.type === 'unknown') l.integrated = mulDiv(amount, rate, whole);
     else if (scheme.type === 'single') l.single = mulDiv(amount, rate, whole);
-    l.tax = l.central + l.local + l.integrated + l.single;
+    l.tax = l.central + l.local + l.integrated + l.single + l.cess;
     if (inclusive) l.taxable = amount - l.tax;
     l.total = l.taxable + l.tax;
     return l;
@@ -354,20 +362,22 @@ export function computeTotals(q, sel = defaultSelection(q)) {
   const col = (k) => sum(lines.map((l) => l[k]));
   const t = {
     scheme, inclusive, lines, subtotal, discount, taxable: col('taxable'), central: col('central'), local: col('local'),
-    integrated: col('integrated'), single: col('single'), tax: col('tax'),
+    integrated: col('integrated'), single: col('single'), cess: col('cess'), tax: col('tax'), reverse: q.tax.reverse,
   };
-  t.exact = t.taxable + t.tax;
+  // Under reverse charge the client pays the tax to the government, so it is shown but not charged.
+  t.exact = t.taxable + (t.reverse ? 0 : t.tax);
   const unit = 10 ** CURRENCIES[q.currency].digits;
   t.total = q.roundTotal ? mulDiv(t.exact, 1, unit) * unit : t.exact;
   t.roundOff = t.total - t.exact;
 
   const rates = new Map();
   for (const l of lines) {
-    const r = rates.get(l.rate) || { rate: l.rate, taxable: 0, central: 0, local: 0, integrated: 0, single: 0, tax: 0 };
-    for (const k of ['taxable', 'central', 'local', 'integrated', 'single', 'tax']) r[k] += l[k];
-    rates.set(l.rate, r);
+    const key = l.rate + '/' + l.cessRate;
+    const r = rates.get(key) || { rate: l.rate, cessRate: l.cessRate, cess: 0, taxable: 0, central: 0, local: 0, integrated: 0, single: 0, tax: 0 };
+    for (const k of ['taxable', 'central', 'local', 'integrated', 'single', 'cess', 'tax']) r[k] += l[k];
+    rates.set(key, r);
   }
-  t.byRate = [...rates.values()].sort((a, b) => a.rate - b.rate);
+  t.byRate = [...rates.values()].sort((a, b) => a.rate - b.rate || a.cessRate - b.cessRate);
 
   const pct = sum(q.milestones.map((m) => m.percent));
   const amounts = pct === 10000 ? allocate(t.total, q.milestones.map((m) => m.percent)) : [];
@@ -406,8 +416,13 @@ export function findIssues(q) {
     const p = q.milestones.reduce((s, m) => s + m.percent, 0);
     if (p !== 10000) errors.push(`Payment milestones add up to ${formatPercent(p)}. They need to add up to 100%.`);
   }
-  const untaxed = q.tax.mode === 'none' ? 0 : q.items.filter((i) => i.rate === 0).length;
+  const untaxed = !isTaxed(q) ? 0 : q.items.filter((i) => i.rate === 0).length;
   if (untaxed) warnings.push(`${untaxed === 1 ? 'One item has' : untaxed + ' items have'} a tax rate of 0%. Check that this is what you want.`);
+  if (q.tax.mode === 'composition') {
+    if (!q.from.gstin) warnings.push('The composition scheme is chosen but your GSTIN is empty.');
+    if (q.from.state && q.to.state && q.from.state !== q.to.state) warnings.push('The client is in another state. A business in the composition scheme may not make supplies to other states.');
+  }
+  if (q.tax.reverse && !q.to.gstin) warnings.push('Reverse charge is on but the client has no GSTIN. In most cases it applies only when the client is registered.');
   if (q.tax.mode === 'gst') {
     if (!q.from.state) errors.push('Choose your state, so the GST split can be worked out.');
     if (!q.tax.placeOfSupply) errors.push('Choose the place of supply, so the GST split can be worked out.');
@@ -477,11 +492,13 @@ function stable(v) {
 function withoutUnusedOptions(q) {
   const out = { ...q, tax: { ...q.tax } };
   if (!out.tax.inclusive) delete out.tax.inclusive;
+  if (!out.tax.reverse) delete out.tax.reverse;
   if (!out.packageGroups.length) delete out.packageGroups;
   out.items = q.items.map((it) => {
     const c = { ...it };
     if (!c.group) delete c.group;
     if (!c.breaks.length) delete c.breaks;
+    if (!c.cess) delete c.cess;
     if (!c.qtyAdjust) for (const k of ['qtyAdjust', 'qtyMin', 'qtyMax', 'qtyStep']) delete c[k];
     return c;
   });
@@ -583,7 +600,7 @@ export function buildAcceptance(q, sel, { name = '', note = '', when = '' } = {}
     `Subtotal: ${m(t.subtotal)}`,
   ];
   if (t.discount) out.push(`Discount: -${m(t.discount)}`);
-  if (t.scheme.type !== 'none') out.push(`${t.inclusive ? 'Tax included in the prices' : 'Tax'}: ${m(t.tax)}`);
+  if (t.scheme.type !== 'none') out.push(`${t.reverse ? 'Tax the client pays directly (reverse charge), not in the total' : t.inclusive ? 'Tax included in the prices' : 'Tax'}: ${m(t.tax)}`);
   if (t.roundOff) out.push(`Round off: ${m(t.roundOff)}`);
   out.push(`Total: ${m(t.total)}`);
   if (t.milestones.length) out.push('', 'Payments:', ...t.milestones.map((x) => `- ${one(x.name)} (${formatPercent(x.percent)}): ${m(x.amount)}`));

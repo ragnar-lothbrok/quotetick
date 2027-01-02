@@ -22,6 +22,7 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **Lower prices for more.** Set a lower price from a quantity upwards, such as ₹2,500 a month, or ₹2,250 from 12 months.
 - **Prices before or including tax.** Type prices before tax, or type the final price and have the tax worked back out.
 - **Indian GST.** CGST and SGST (or UTGST) within a state, IGST across states, a rate per item, optional HSN/SAC codes, and a GSTIN check for typing mistakes.
+- **Cess, reverse charge and the composition scheme.** Each is off unless you choose it. None has been reviewed by a tax professional.
 - **Other tax setups.** A single named tax such as VAT or sales tax, or no tax at all.
 - **Money that adds up.** Sums are done in whole paise with one rounding rule. Lines, taxes and milestones always add up to the total.
 - **Indian number formatting.** Lakh and crore grouping for INR, the total in words, and eight other currencies.
@@ -111,6 +112,14 @@ With GST switched on, the split follows your state and the place of supply:
 | They differ, or the place of supply is outside India | IGST |
 | You tick the IGST box, for example for a supply to an SEZ unit | IGST |
 
+### Cess, reverse charge and the composition scheme
+
+These three are off unless you choose them. **Their handling has not been reviewed by a tax professional**, and the editor says so when one is on.
+
+- **Cess.** Tick **Some items carry cess** and a cess rate appears on each item. It is a second percentage on the same taxable value, with its own line in the totals.
+- **Reverse charge.** The tax is worked out and shown, but it is not in the total, because the client pays it to the government. The quote says this next to the total. Prices cannot include tax at the same time. You decide whether reverse charge applies: [section 9 of the CGST Act](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter3/section9_v1.00.html) sets out when it does.
+- **Composition scheme.** No tax is added, and the quote carries the words that [rule 5 of the CGST Rules](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter2/rule5_v1.00.html) asks for on a bill of supply. You get a warning if the client is in another state, because [section 10](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter3/section10_v1.00.html) does not allow supplies to other states under the scheme.
+
 ### Prices that include tax
 
 Tick **The prices I type already include tax** if you quote final prices. The tax is then worked back out of each item, following [rule 35 of the CGST Rules](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter4/rule35_v1.00.html):
@@ -183,7 +192,8 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 
 - A quote is not a tax invoice, and Quotetick does not make invoices.
 - This is not tax or legal advice. Ask an accountant if you are unsure about a rate, a place of supply or your registration.
-- Cess, reverse charge and the composition scheme are not handled.
+- Cess is a percentage of the taxable value. Cess charged per unit, or on the retail price, is not handled.
+- The handling of cess, reverse charge and the composition scheme has not been reviewed by a tax professional. Check it with yours.
 - A quote can have up to 21 groups of packages.
 - A quantity the client changes must be a number between your lowest and highest, in the steps you set. It can have up to 10 lower prices, each starting at a quantity.
 - You can save up to 500 clients and 500 items. They are not shared between browsers, except through a backup.
@@ -334,11 +344,12 @@ erDiagram
     string gstin
   }
   TAX {
-    string mode "gst, single or none"
+    string mode "gst, composition, single or none"
     string label
     string placeOfSupply
     boolean forceInter
     boolean inclusive
+    boolean reverse
   }
   ITEM {
     string id PK "used in the check code"
@@ -351,6 +362,7 @@ erDiagram
     int price "minor units"
     int discount "hundredths of a percent"
     int rate "hundredths of a percent"
+    int cess "hundredths of a percent"
     boolean selected
     string group FK "empty for the first group"
     boolean qtyAdjust
@@ -404,7 +416,7 @@ Anything read back in, whether from storage, a file or a backup, goes through `n
 - **Everything read is normalised first.** Storage, imported files and backups are all treated as untrusted and rebuilt field by field, so a damaged or edited file cannot put the editor in a bad state.
 - **The checksum is worked out by the tool's own SHA-256.** It gives the same answer straight away in the editor, in a file opened from disk and in the tests, without depending on what a browser allows for local files.
 - **The acceptance check trusts only the sender's copy.** The summary carries a checksum, the choices and a total. The editor finds its own copy by checksum and works the total out again from its own prices, and compares with nothing if it has no such copy.
-- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups, client quantities and price breaks are left out when switched off, so quotes sent before those options existed still check.
+- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups, client quantities, price breaks, cess and reverse charge are left out when switched off, so quotes sent before those options existed still check.
 - **No dependencies and no bundler.** The build joins a handful of files into one page. There is nothing to install, audit or keep up to date.
 
 ## Development
