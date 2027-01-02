@@ -1,4 +1,4 @@
-import { STATES, OUTSIDE_INDIA, formatMoney, formatPercent, unscale, amountInWords, computeTotals, defaultSelection, lineNet, quoteChecksum, qtyText, qtyOf, pickedPackages, packageGroupsOf } from './core.js';
+import { STATES, OUTSIDE_INDIA, formatMoney, formatPercent, unscale, amountInWords, computeTotals, defaultSelection, lineNet, quoteChecksum, qtyText, qtyOf, priceAt, pickedPackages, packageGroupsOf } from './core.js';
 
 // Every value placed in a page goes through html``. It escapes whatever it is given, unless the
 // value is itself the result of html``. There is no other way to get markup into the output.
@@ -69,9 +69,11 @@ function taxNote(q, it) {
   return `${q.tax.inclusive ? 'includes ' : ''}${q.tax.mode === 'gst' ? 'GST' : q.tax.label} ${formatPercent(it.rate)}`;
 }
 
+const breakTexts = (q, it) => it.breaks.map((b) => `${formatMoney(b.price, q.currency)} each from ${qtyText(b.from, it.unit)}`);
+
 function metaText(q, it) {
   const bits = [];
-  if (it.qtyAdjust) bits.push(`${formatMoney(it.price, q.currency)} each`);
+  if (it.qtyAdjust) bits.push(`${formatMoney(it.price, q.currency)} each`, ...breakTexts(q, it));
   else if (it.qty !== 1000 || it.unit) bits.push(`${qtyText(it.qty, it.unit)} × ${formatMoney(it.price, q.currency)}`);
   if (it.discount) bits.push(`${formatPercent(it.discount)} off`);
   if (taxNote(q, it)) bits.push(taxNote(q, it));
@@ -127,8 +129,8 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   ${gst && q.tax.placeOfSupply && html`<p class="ql-muted">Place of supply: ${stateName(q.tax.placeOfSupply)} (${q.tax.placeOfSupply})</p>`}
   ${q.scope.trim() && html`<section class="ql-prose"><h2>Scope</h2>${rich(q.scope)}</section>`}
   ${fixed.length > 0 && html`<section><h2>Included</h2><table class="ql-items"><thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Amount</th></tr></thead>
-  <tbody>${fixed.map((it) => html`<tr><td><span class="ql-strong">${it.name}</span>${it.detail && html`<span class="ql-muted ql-lines">${it.detail}</span>`}<span class="ql-muted ql-small">${[it.discount && `${formatPercent(it.discount)} off`, taxNote(q, it), gst && it.code && `HSN/SAC ${it.code}`].filter(Boolean).join(' · ')}</span></td>
-  <td data-label="Quantity">${it.qtyAdjust ? qtyBox(it, qtyOf(it, sel)) : qtyText(it.qty, it.unit)}</td><td data-label="Price">${m(it.price)}</td><td data-label="Amount" class="ql-amount" data-amount="${it.id}">${m(lineNet(it, qtyOf(it, sel)))}</td></tr>`)}</tbody></table></section>`}
+  <tbody>${fixed.map((it) => html`<tr><td><span class="ql-strong">${it.name}</span>${it.detail && html`<span class="ql-muted ql-lines">${it.detail}</span>`}<span class="ql-muted ql-small">${[...breakTexts(q, it), it.discount && `${formatPercent(it.discount)} off`, taxNote(q, it), gst && it.code && `HSN/SAC ${it.code}`].filter(Boolean).join(' · ')}</span></td>
+  <td data-label="Quantity">${it.qtyAdjust ? qtyBox(it, qtyOf(it, sel)) : qtyText(it.qty, it.unit)}</td><td data-label="Price"${it.breaks.length > 0 && html` data-price="${it.id}"`}>${m(priceAt(it, qtyOf(it, sel)))}</td><td data-label="Amount" class="ql-amount" data-amount="${it.id}">${m(lineNet(it, qtyOf(it, sel)))}</td></tr>`)}</tbody></table></section>`}
   ${packageGroupsOf(q).map((g) => html`<fieldset><legend>${g.title}</legend>${g.items.map((it) => optionCard(q, it, sel))}</fieldset>`)}
   ${addons.length > 0 && html`<fieldset><legend>Optional add-ons</legend>${addons.map((it) => optionCard(q, it, sel))}</fieldset>`}
   ${q.tax.mode !== 'none' && html`<p class="ql-muted ql-small">${q.tax.inclusive ? 'Item prices include tax.' : 'Item prices are before tax.'}</p>`}

@@ -33,7 +33,7 @@ export const OUTSIDE_INDIA = '96';
 // Union territories where the local half of the tax is UTGST rather than SGST.
 const UTGST_CODES = ['04', '26', '31', '35', '38', '97'];
 
-export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 200, sentChars: 2500000, book: 500 };
+export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 200, sentChars: 2500000, book: 500, breaks: 10 };
 
 // ---------- integer arithmetic ----------
 
@@ -190,6 +190,13 @@ function party(v) {
   };
 }
 
+/** Prices that start at a quantity, lowest quantity first. Of two that start at the same quantity the first is kept. */
+function priceBreaks(v) {
+  const seen = new Set();
+  return list(v).map(obj).map((b) => ({ from: int(b.from, LIMITS.qty), price: int(b.price, LIMITS.money) }))
+    .filter((b) => b.from > 0 && !seen.has(b.from) && seen.add(b.from)).slice(0, LIMITS.breaks).sort((a, b) => a.from - b.from);
+}
+
 /** Turn anything (an imported file, an edited export) into a well-formed quote. Unknown fields are dropped. */
 export function normalizeQuote(raw) {
   const r = obj(raw);
@@ -225,6 +232,7 @@ export function normalizeQuote(raw) {
       qtyAdjust: adjust, qtyMin: adjust ? Math.min(int(it.qtyMin, LIMITS.qty, qty), qty) : 0,
       qtyMax: adjust ? Math.max(int(it.qtyMax, LIMITS.qty, qty), qty) : 0,
       qtyStep: adjust ? int(it.qtyStep, LIMITS.qty, 1000) || 1000 : 0,
+      breaks: adjust ? priceBreaks(it.breaks) : [],
     };
   });
   for (const g of ['', ...groupIds]) {
@@ -301,8 +309,11 @@ export function taxScheme(q) {
   return { type: 'intra', local: UTGST_CODES.includes(from) ? 'UTGST' : 'SGST' };
 }
 
+/** The price for one at this quantity. A price break applies to the whole quantity, not only to the part above it. */
+export const priceAt = (it, qty) => it.breaks.findLast((b) => qty >= b.from)?.price ?? it.price;
+
 export function lineNet(it, qty = it.qty) {
-  const gross = mulDiv(qty, it.price, 1000);
+  const gross = mulDiv(qty, priceAt(it, qty), 1000);
   return gross - mulDiv(gross, it.discount, 10000);
 }
 
@@ -386,6 +397,8 @@ export function findIssues(q) {
     const name = it.name.trim() || 'an item';
     if ((it.qty - it.qtyMin) % it.qtyStep) errors.push(`The quantity of ${name} cannot be reached from its lowest quantity in steps of ${unscale(it.qtyStep, 3)}.`);
     if (it.qtyMin === it.qtyMax) warnings.push(`The client is allowed to change the quantity of ${name}, but its lowest and highest quantity are the same.`);
+    for (const b of it.breaks) if (b.from > it.qtyMax) warnings.push(`The price of ${name} from ${unscale(b.from, 3)} is never used, because the client can choose at most ${unscale(it.qtyMax, 3)}.`);
+    if (it.breaks.some((b, i) => b.price > (i ? it.breaks[i - 1].price : it.price))) warnings.push(`The price of ${name} goes up with a larger quantity. Check that this is what you want.`);
   }
   if (q.date && q.validUntil && q.validUntil < q.date) errors.push('The validity date is before the quote date.');
   if (!q.validUntil) warnings.push('There is no validity date.');
@@ -468,6 +481,7 @@ function withoutUnusedOptions(q) {
   out.items = q.items.map((it) => {
     const c = { ...it };
     if (!c.group) delete c.group;
+    if (!c.breaks.length) delete c.breaks;
     if (!c.qtyAdjust) for (const k of ['qtyAdjust', 'qtyMin', 'qtyMax', 'qtyStep']) delete c[k];
     return c;
   });

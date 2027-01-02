@@ -53,6 +53,7 @@ textarea { resize: vertical; }
 .work input[type=color] { display: block; width: 64px; height: 40px; margin-top: 3px; padding: 3px; border: 1px solid var(--edge); border-radius: 0; background: var(--field); }
 .work input[aria-invalid=true] { border-color: var(--bad); background: var(--bad-field); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+.grid > .break { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 #form label.check { display: flex; gap: 9px; align-items: center; min-height: 40px; font-weight: 400; font-size: 15px; }
 .check input { appearance: none; position: relative; flex: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--edge); background: var(--field); }
 .check input:checked { border-color: var(--ink); }

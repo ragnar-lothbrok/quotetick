@@ -119,6 +119,7 @@
 <tr><td><code>qtyMin</code></td><td>quantity</td><td>Lowest quantity the client may choose. Never above <code>qty</code>. <code>0</code> when <code>qtyAdjust</code> is off.</td></tr>
 <tr><td><code>qtyMax</code></td><td>quantity</td><td>Highest quantity the client may choose. Never below <code>qty</code>. <code>0</code> when <code>qtyAdjust</code> is off.</td></tr>
 <tr><td><code>qtyStep</code></td><td>quantity</td><td>The client moves up from <code>qtyMin</code> in steps of this size. Default <code>1000</code>, which is whole numbers. <code>0</code> when <code>qtyAdjust</code> is off.</td></tr>
+<tr><td><code>breaks</code></td><td>list, up to 10</td><td>Prices for larger quantities, lowest quantity first. Each has <code>from</code>, the quantity it starts at, and a <code>price</code> for one. The price for the chosen quantity applies to all of it. Empty when <code>qtyAdjust</code> is off.</td></tr>
 </tbody></table></div>
 
 <h3>Package groups</h3>
@@ -156,7 +157,7 @@
 <h2>The checksum</h2>
 <p>The checksum is worked out from the whole quote object:</p>
 <ol>
-<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
+<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, <code>breaks</code> when empty, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
 <li>Write the rest as JSON with no spaces and with the keys of every object in alphabetical order.</li>
 <li>Take the SHA-256 of that text in UTF-8.</li>
 <li>Keep the first 16 hex digits, in groups of four joined by hyphens.</li>

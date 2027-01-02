@@ -111,7 +111,9 @@ export function startEditor(assets) {
       ${number('Quantity', p + 'qty', 'qty')}${field('Unit (optional)', p + 'unit', { cls: 'w2', max: 20 })}${number('Discount %', p + 'discount', 'pct')}
       ${q.tax.mode !== 'none' && number('Tax rate %', p + 'rate', 'pct')}${q.tax.mode === 'gst' && field('HSN/SAC (optional)', p + 'code', { cls: 'w2', max: 12 })}
       ${check('The client can change the quantity', p + 'qtyAdjust')}
-      ${it.qtyAdjust && html`${number('Lowest quantity', p + 'qtyMin', 'qty')}${number('Highest quantity', p + 'qtyMax', 'qty')}${number('In steps of', p + 'qtyStep', 'qty')}`}</div>
+      ${it.qtyAdjust && html`${number('Lowest quantity', p + 'qtyMin', 'qty')}${number('Highest quantity', p + 'qtyMax', 'qty')}${number('In steps of', p + 'qtyStep', 'qty')}
+        ${it.breaks.map((b, n) => html`<div class="break">${number('From quantity', `${p}breaks.${n}.from`, 'qty')}${number('Price each', `${p}breaks.${n}.price`, 'money')}<button type="button" data-act="remove-break" data-i="${i}" data-n="${n}" aria-label="Remove the price from ${unscale(b.from, 3)}">Remove</button></div>`)}
+        <div class="w6"><button type="button" data-act="add-break" data-i="${i}">Add a lower price for more</button></div>`}</div>
       <div class="item-foot">${it.kind === 'fixed' ? html`<span></span>` : html`<label class="check"><input type="checkbox" data-pick="${i}"${it.selected && html` checked`}><span>${it.kind === 'package' ? 'Selected to start with' : 'Ticked to start with'}</span></label>`}
       <div><button type="button" data-act="save-item" data-i="${i}" aria-label="Save ${it.name || what} to the price list">Save to price list</button><button type="button" data-act="up" data-i="${i}" aria-label="Move ${it.name || what} up">Move up</button><button type="button" data-act="remove-item" data-i="${i}" aria-label="Remove ${it.name || what}">Remove</button></div></div></div>`;
   }
@@ -172,6 +174,8 @@ export function startEditor(assets) {
     // Normalising would quietly widen the limits to fit, so look at what was typed.
     for (const it of q.items) {
       if (it.qtyAdjust && (it.qty < it.qtyMin || it.qty > it.qtyMax)) errors.push(`The quantity of ${it.name.trim() || 'an item'} is outside the lowest and highest quantity you set for the client.`);
+      const starts = it.breaks.map((b) => b.from);
+      if (starts.includes(0) || new Set(starts).size < starts.length) errors.push(`Each lower price of ${it.name.trim() || 'an item'} needs its own quantity to start from.`);
     }
     if (bad) errors.unshift(`${bad === 1 ? 'One number' : bad + ' numbers'} could not be read. Look for the red field${bad === 1 ? '' : 's'}.`);
     return { errors, warnings };
@@ -252,7 +256,7 @@ export function startEditor(assets) {
       // Prices are stored in minor units, so keep the typed figure when the number of decimals changes.
       const change = CURRENCIES[el.value].digits - digits();
       const conv = (n) => Math.min(LIMITS.money, change < 0 ? Math.round(n / 10 ** -change) : n * 10 ** change);
-      if (change) { q.items.forEach((it) => { it.price = conv(it.price); }); if (q.discount.type === 'amount') q.discount.value = conv(q.discount.value); }
+      if (change) { q.items.forEach((it) => { it.price = conv(it.price); it.breaks.forEach((b) => { b.price = conv(b.price); }); }); if (q.discount.type === 'amount') q.discount.value = conv(q.discount.value); }
     }
     if (el.dataset.p === 'discount.type') q.discount.value = 0;
     set(el.dataset.p, el.value);
@@ -422,6 +426,15 @@ export function startEditor(assets) {
       form.querySelector(`[data-item="${id}"] input`).focus();
     },
     'remove-item'(b) { q.items.splice(Number(b.dataset.i), 1); q = store.drafts[store.current] = normalizeQuote(q); redraw(); },
+    'add-break'(b) {
+      const it = q.items[Number(b.dataset.i)];
+      if (it.breaks.length >= LIMITS.breaks) return say(`An item can have up to ${LIMITS.breaks} lower prices.`, true);
+      const last = it.breaks.at(-1);
+      it.breaks.push({ from: last ? last.from + it.qtyStep : it.qtyMax, price: (last || it).price });
+      redraw();
+      form.querySelector(`[data-p="items.${b.dataset.i}.breaks.${it.breaks.length - 1}.from"]`).focus();
+    },
+    'remove-break'(b) { q.items[Number(b.dataset.i)].breaks.splice(Number(b.dataset.n), 1); redraw(); },
     up(b) {
       const i = Number(b.dataset.i);
       let j = i - 1;

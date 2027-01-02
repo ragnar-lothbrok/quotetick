@@ -1,4 +1,4 @@
-import { normalizeQuote, buildReply, quoteChecksum, parseScaled, fitsQty, lineNet, qtyOf, qtyText, formatMoney, computeTotals } from './core.js';
+import { normalizeQuote, buildReply, quoteChecksum, parseScaled, fitsQty, lineNet, priceAt, qtyOf, qtyText, formatMoney, computeTotals } from './core.js';
 import { renderQuote, renderFigures, readableOn, showDate, qtyRange } from './render.js';
 
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -61,6 +61,8 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
     e.target.setAttribute('aria-invalid', String(!ok));
     root.querySelector(`[data-qty-msg="${it.id}"]`).textContent = ok ? '' : `Enter ${it.qtyStep === 1000 ? 'a whole number' : 'a quantity'} from ${qtyRange(it)}. The total still uses ${qtyText(inForce, it.unit)}.`;
     root.querySelector(`[data-amount="${it.id}"]`).textContent = formatMoney(lineNet(it, inForce), q.currency);
+    const each = root.querySelector(`[data-price="${it.id}"]`);
+    if (each) each.textContent = formatMoney(priceAt(it, inForce), q.currency);
     redraw();
   });
   $('print').addEventListener('click', () => window.print());

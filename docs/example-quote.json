@@ -53,7 +53,8 @@
       "qtyAdjust": false,
       "qtyMin": 0,
       "qtyMax": 0,
-      "qtyStep": 0
+      "qtyStep": 0,
+      "breaks": []
     },
     {
       "id": "f2",
@@ -71,7 +72,8 @@
       "qtyAdjust": false,
       "qtyMin": 0,
       "qtyMax": 0,
-      "qtyStep": 0
+      "qtyStep": 0,
+      "breaks": []
     },
     {
       "id": "p1",
@@ -89,7 +91,8 @@
       "qtyAdjust": false,
       "qtyMin": 0,
       "qtyMax": 0,
-      "qtyStep": 0
+      "qtyStep": 0,
+      "breaks": []
     },
     {
       "id": "p2",
@@ -107,7 +110,8 @@
       "qtyAdjust": false,
       "qtyMin": 0,
       "qtyMax": 0,
-      "qtyStep": 0
+      "qtyStep": 0,
+      "breaks": []
     },
     {
       "id": "a1",
@@ -125,7 +129,8 @@
       "qtyAdjust": false,
       "qtyMin": 0,
       "qtyMax": 0,
-      "qtyStep": 0
+      "qtyStep": 0,
+      "breaks": []
     },
     {
       "id": "a2",
@@ -143,7 +148,8 @@
       "qtyAdjust": false,
       "qtyMin": 0,
       "qtyMax": 0,
-      "qtyStep": 0
+      "qtyStep": 0,
+      "breaks": []
     },
     {
       "id": "a3",
@@ -161,7 +167,8 @@
       "qtyAdjust": true,
       "qtyMin": 3000,
       "qtyMax": 12000,
-      "qtyStep": 1000
+      "qtyStep": 1000,
+      "breaks": []
     }
   ],
   "discount": {

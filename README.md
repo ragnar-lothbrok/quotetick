@@ -19,6 +19,7 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **Options the client can choose.** Fixed items, one or more choose-one groups of packages and any number of optional add-ons. Totals, tax and payment amounts update as the client ticks.
 - **A running total.** Each chosen line is listed with the sum so far, for you beside the form and for the client on the quote.
 - **Quantities the client can set.** Let the client choose the number of hours, months or pages, between a lowest and a highest that you set.
+- **Lower prices for more.** Set a lower price from a quantity upwards, such as ₹2,500 a month, or ₹2,250 from 12 months.
 - **Prices before or including tax.** Type prices before tax, or type the final price and have the tax worked back out.
 - **Indian GST.** CGST and SGST (or UTGST) within a state, IGST across states, a rate per item, optional HSN/SAC codes, and a GSTIN check for typing mistakes.
 - **Other tax setups.** A single named tax such as VAT or sales tax, or no tax at all.
@@ -48,7 +49,7 @@ Some email services block HTML attachments, and some phone mail apps show them w
 
 - Business and client details, a logo and an accent colour
 - Fixed items, choose-one packages in one or more groups, and optional add-ons
-- A quantity the client may change on any item, within your limits
+- A quantity the client may change on any item, within your limits, with lower prices for larger quantities
 - Prices typed before tax or including tax
 - A discount on any item and a discount on the whole quote
 - GST, a single tax such as VAT or sales tax, or no tax
@@ -119,7 +120,7 @@ The GSTIN check looks at the pattern, the state code and the check character. It
 
 All money is held as whole paise (or cents, or yen), never as decimals. There is one rounding rule: **round to the nearest paisa, with exactly half going up.** It is used in this order:
 
-1. Item amount = quantity × price, rounded. The item discount is rounded and taken off.
+1. Item amount = quantity × price, rounded. If the item has lower prices for larger quantities, the price for the chosen quantity applies to all of it, not only to the part above the limit. The item discount is rounded and taken off.
 2. The discount on the whole quote is worked out on the subtotal of the chosen items, rounded once, then shared across those items by value. The shares are whole paise and always add up to the discount. Leftover paise go to the items with the largest remainders.
 3. Tax is worked out on each item after its share of the discount, and rounded. CGST and SGST are each worked out at half the rate, so they are always equal.
 4. If you leave rounding on, the total goes to the nearest whole rupee and the difference is shown as "Round off". This is a presentation choice. Section 170 is about tax and other sums payable under the Act, not about quotes.
@@ -165,7 +166,7 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - This is not tax or legal advice. Ask an accountant if you are unsure about a rate, a place of supply or your registration.
 - Cess, reverse charge and the composition scheme are not handled.
 - A quote can have up to 21 groups of packages.
-- A quantity the client changes must be a number between your lowest and highest, in the steps you set. There are no price breaks by quantity.
+- A quantity the client changes must be a number between your lowest and highest, in the steps you set. It can have up to 10 lower prices, each starting at a quantity.
 - You can save up to 500 clients and 500 items. They are not shared between browsers, except through a backup.
 - A backup with a forgotten password cannot be opened by anyone.
 - **Sent quotes** keeps the newest 200 downloads in this browser, or fewer if they have large logos, so that they do not crowd out your drafts. For an older one, or one sent from another computer, import the file you sent and check again.
@@ -335,6 +336,7 @@ erDiagram
     int qtyMin
     int qtyMax
     int qtyStep
+    list breaks "lower prices, up to 10"
   }
   PACKAGE_GROUP {
     string id PK
@@ -381,7 +383,7 @@ Anything read back in, whether from storage, a file or a backup, goes through `n
 - **Everything read is normalised first.** Storage, imported files and backups are all treated as untrusted and rebuilt field by field, so a damaged or edited file cannot put the editor in a bad state.
 - **The checksum is worked out by the tool's own SHA-256.** It gives the same answer straight away in the editor, in a file opened from disk and in the tests, without depending on what a browser allows for local files.
 - **The acceptance check trusts only the sender's copy.** The summary carries a checksum, the choices and a total. The editor finds its own copy by checksum and works the total out again from its own prices, and compares with nothing if it has no such copy.
-- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups and client quantities are left out when switched off, so quotes sent before those options existed still check.
+- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups, client quantities and price breaks are left out when switched off, so quotes sent before those options existed still check.
 - **No dependencies and no bundler.** The build joins a handful of files into one page. There is nothing to install, audit or keep up to date.
 
 ## Development
@@ -446,13 +448,14 @@ These were product choices with more than one reasonable answer. Each took the c
 3. **The tax-inclusive switch is for the whole quote**, not per item, and it is off unless ticked.
 4. **Client quantities: off unless ticked, and whole numbers by default.** When switched on for an item, the lowest quantity starts at 1, the highest at the quantity on the quote, and the step at 1. The sender widens the range.
 5. **Client quantities: a typed quantity outside the limits is not used.** The quote keeps the last quantity that fits, says so next to the box, and the acceptance check refuses a summary with a quantity outside the limits.
-6. **Package groups: exactly one package per group.** There is no "none of these" choice. A sender who wants one adds a package priced at zero.
-7. **The longer check code (`QT2`) is used only when it is needed.** A quote with one group and no client quantities still gets the first version, and keeps the checksum it had before these options existed, so summaries for quotes already sent still check.
-8. **Saved clients and the price list: nothing is saved unless you ask.** An entry is kept only when you choose to save it, because it stays after its draft is deleted. The other option was to save every client automatically.
-9. **Backup: no password recovery.** A recovery route would need either a copy of the key somewhere or a weaker lock. The dialog says plainly that a forgotten password means the file cannot be opened.
-10. **Backup: at least 8 characters, typed twice, and no strength meter.**
-11. **Backup: restoring only adds.** It never replaces or deletes a draft, and it does not change which draft is open. The other option was a full replace.
-12. **Backup: 600,000 rounds of PBKDF2-SHA-256 and AES-256-GCM**, both from the browser's own Web Crypto, with no added library.
+6. **Price breaks: the lower price applies to the whole quantity.** The other option was to charge each part at its own price, which is harder for a client to check.
+7. **Package groups: exactly one package per group.** There is no "none of these" choice. A sender who wants one adds a package priced at zero.
+8. **The longer check code (`QT2`) is used only when it is needed.** A quote with one group and no client quantities still gets the first version, and keeps the checksum it had before these options existed, so summaries for quotes already sent still check.
+9. **Saved clients and the price list: nothing is saved unless you ask.** An entry is kept only when you choose to save it, because it stays after its draft is deleted. The other option was to save every client automatically.
+10. **Backup: no password recovery.** A recovery route would need either a copy of the key somewhere or a weaker lock. The dialog says plainly that a forgotten password means the file cannot be opened.
+11. **Backup: at least 8 characters, typed twice, and no strength meter.**
+12. **Backup: restoring only adds.** It never replaces or deletes a draft, and it does not change which draft is open. The other option was a full replace.
+13. **Backup: 600,000 rounds of PBKDF2-SHA-256 and AES-256-GCM**, both from the browser's own Web Crypto, with no added library.
 
 ## Contributing
 
