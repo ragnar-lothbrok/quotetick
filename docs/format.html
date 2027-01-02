@@ -4,8 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Quotetick file format</title>
-<meta name="description" content="The quote data, the exported quote file and the acceptance check code.">
+<title>Quote JSON format, checksum and check code | Quotetick</title>
+<meta name="description" content="Reference for the Quotetick quote format: JSON fields, units, tax settings, package groups, the checksum, the check code and the backup file.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/quotetick/docs/format.html">
+<meta name="theme-color" content="#25346b">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Quotetick">
+<meta property="og:title" content="Quote JSON format, checksum and check code">
+<meta property="og:description" content="Reference for the Quotetick quote format: JSON fields, units, tax settings, package groups, the checksum, the check code and the backup file.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/quotetick/docs/format.html">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/quotetick/docs/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A quote with ticked options beside a paper tape that adds up the total">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Quote JSON format, checksum and check code">
+<meta name="twitter:description" content="Reference for the Quotetick quote format: JSON fields, units, tax settings, package groups, the checksum, the check code and the backup file.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/quotetick/docs/preview.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -14,6 +31,7 @@
 <a href="format.html" aria-current="page">File format</a>
 <a href="../">Editor</a>
 <a href="https://github.com/ragnar-lothbrok/quotetick">Source</a>
+<fieldset class="theme"><legend>Colours</legend><input type="radio" name="theme" id="theme-auto" checked><label for="theme-auto">Auto</label><input type="radio" name="theme" id="theme-light"><label for="theme-light">Light</label><input type="radio" name="theme" id="theme-dark"><label for="theme-dark">Dark</label></fieldset>
 </div></header>
 <main>
 <h1>File format</h1>
@@ -165,7 +183,7 @@
 <div class="note"><p>The check code is not a signature. Anyone can write one. It is useful only when compared with your own copy of the quote.</p></div>
 
 <h2>Browser storage</h2>
-<p>The editor keeps its data in the browser's local storage under the key <code>quotetick.v1</code>. It holds your drafts, the name of the open draft, and a copy of each of the last 40 quotes you downloaded.</p>
+<p>The editor keeps its data in the browser's local storage under the key <code>quotetick.v1</code>. It holds your drafts, the name of the open draft, a copy of each of the last 40 quotes you downloaded, and your choice of light or dark colours.</p>
 
 <h2>The backup file</h2>
 <p>A backup is one JSON file holding every draft and the kept copies of downloaded quotes, locked with a password. The file itself is not secret in shape, only in content:</p>

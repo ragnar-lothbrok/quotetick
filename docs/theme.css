@@ -1,0 +1,35 @@
+/* The estimate book theme. The editor and the documentation pages share this one file.
+   desk: suiting cloth under the book. cover: the bound edge. sheet: the sender's carbon copy.
+   paper: a plain page. mark: the one main action. go: main buttons away from the cover. */
+:root {
+  --desk: #d5d9e3; --pinstripe: #c8cddb; --cover: #25346b; --on-cover: #fff; --cover-line: #8e9bd0;
+  --sheet: #fcf2c0; --field: #fffdf1; --paper: #fff; --tint: #eef1f8;
+  --ink: #1d2751; --muted: #50587a; --rule: #d9ca86; --line: #c5cbdc; --edge: #7b7851;
+  --mark: #fbe27a; --on-mark: #1d2751; --go: #25346b; --on-go: #fff; --link: #26408f;
+  --good: #1c6140; --bad: #a3271b; --bad-field: #fdeeea; --focus: #1f6feb; --focus-cover: #fbe27a;
+  --display: Copperplate, "Copperplate Gothic Light", "Palatino Linotype", Palatino, Georgia, serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --figures: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 20px; --s5: 32px; --s6: 52px;
+  --radius: 2px; --quick: 160ms; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"], :has(#theme-light:checked)) {
+    --desk: #12172a; --pinstripe: #1a2139; --cover: #0c1020; --on-cover: #f1f3fb; --cover-line: #6c7ab3;
+    --sheet: #212a4a; --field: #171e38; --paper: #1a2140; --tint: #262f52;
+    --ink: #e9ecf8; --muted: #b1b9d6; --rule: #3d4875; --line: #3d4875; --edge: #8793c2;
+    --mark: #f5d968; --on-mark: #171d38; --go: #f5d968; --on-go: #171d38; --link: #b4c2ff;
+    --good: #8fdcb0; --bad: #ffa698; --bad-field: #43222d; --focus: #8db4ff; --focus-cover: #f5d968; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"], :root:has(#theme-dark:checked) {
+  --desk: #12172a; --pinstripe: #1a2139; --cover: #0c1020; --on-cover: #f1f3fb; --cover-line: #6c7ab3;
+  --sheet: #212a4a; --field: #171e38; --paper: #1a2140; --tint: #262f52;
+  --ink: #e9ecf8; --muted: #b1b9d6; --rule: #3d4875; --line: #3d4875; --edge: #8793c2;
+  --mark: #f5d968; --on-mark: #171d38; --go: #f5d968; --on-go: #171d38; --link: #b4c2ff;
+  --good: #8fdcb0; --bad: #ffa698; --bad-field: #43222d; --focus: #8db4ff; --focus-cover: #f5d968; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--desk) repeating-linear-gradient(90deg, transparent 0 21px, var(--pinstripe) 21px 22px); font-family: var(--body); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

@@ -1,9 +1,12 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText } from './core.js';
-import { html } from './render.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection } from './core.js';
+import { html, renderTape } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
 import { BACKUP, sealBackup, openBackup, mergeBackup, looksLikeBackup } from './backup.js';
+
+/** The saved colour choice: light, dark, or auto to follow the system. */
+export const themeChoice = (v) => (['light', 'dark'].includes(v) ? v : 'auto');
 
 export function startEditor(assets) {
   const KEY = 'quotetick.v1';
@@ -17,7 +20,7 @@ export function startEditor(assets) {
   const page = document.createElement('div');
   shadow.append(page);
 
-  let store = { current: '', drafts: {}, sent: [] };
+  let store = { current: '', drafts: {}, sent: [], theme: 'auto' };
   let q;
 
   // ---------- storage ----------
@@ -28,6 +31,7 @@ export function startEditor(assets) {
         for (const [id, d] of Object.entries(s.drafts || {})) if (/^d[a-z0-9]+$/.test(id)) store.drafts[id] = normalizeQuote(d);
         store.sent = (Array.isArray(s.sent) ? s.sent : []).map((x) => normalizeQuote(x));
         store.current = s.current;
+        store.theme = themeChoice(s.theme);
       }
     } catch { say('Saved drafts could not be read, so this is a fresh start.', true); }
     if (!store.drafts[store.current]) store.current = Object.keys(store.drafts)[0] || '';
@@ -130,7 +134,8 @@ export function startEditor(assets) {
   function renderForm() {
     const active = document.activeElement?.dataset?.p;
     const gst = q.tax.mode === 'gst';
-    form.innerHTML = String(html`<section class="issues" id="issues" aria-live="polite"></section>
+    form.innerHTML = String(html`<p class="sheet-name">Your copy<span>Fill this in. The client's sheet and the running total follow as you type.</span></p>
+      <section class="issues" id="issues" aria-live="polite"></section>
       <section><h2>Quote</h2><div class="grid">${field('Title', 'title', { cls: 'w4' })}${field('Quote number', 'number', { cls: 'w2', max: 60 })}
         ${field('Date', 'date', { type: 'date', cls: 'w2' })}${field('Valid until', 'validUntil', { type: 'date', cls: 'w2' })}${select('Currency', 'currency', Object.keys(CURRENCIES).map((c) => [c, c]), 'w2')}</div></section>
       ${partyFields('from', 'Your business', gst)}${partyFields('to', 'Client', gst)}
@@ -174,12 +179,28 @@ export function startEditor(assets) {
       const { errors, warnings } = issues();
       byId('issues').innerHTML = String(errors.length + warnings.length === 0 ? html`<p>Ready to send.</p>` : html`<h2>${errors.length ? 'Before you send this' : 'Worth a look'}</h2><ul>${errors.map((e) => html`<li class="err">${e}</li>`)}${warnings.map((w) => html`<li>${w}</li>`)}</ul>`);
       const top = preview.scrollTop;
-      mountQuote(page, clean);
+      mountQuote(page, clean, { onChoice: (sel) => drawTape(clean, sel) });
+      drawTape(clean, defaultSelection(clean));
       preview.scrollTop = top;
       drawDrafts();
       save();
     };
     if (now) run(); else timer = setTimeout(run, 200);
+  }
+  function drawTape(clean, sel) {
+    const t = computeTotals(clean, sel);
+    const m = (n) => formatMoney(n, clean.currency);
+    byId('tape').innerHTML = String(html`<h2>Running total</h2>
+      ${t.total === 0 ? html`<p>Nothing on the tape yet. Each price you add, and each box the client ticks, prints a line here.</p>` : renderTape(clean, t)}
+      <dl>${t.discount > 0 && html`<div><dt>${clean.discount.label || 'Discount'}</dt><dd>${m(-t.discount)}</dd></div>`}
+      ${t.scheme.type !== 'none' && html`<div><dt>${t.inclusive ? 'Tax, included' : 'Tax'}</dt><dd>${m(t.tax)}</dd></div>`}
+      ${t.roundOff !== 0 && html`<div><dt>Round off</dt><dd>${m(t.roundOff)}</dd></div>`}
+      <div class="tape-total"><dt>Total</dt><dd>${m(t.total)}</dd></div></dl>`);
+  }
+  function applyTheme() {
+    if (store.theme === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = store.theme;
+    byId('theme').value = store.theme;
   }
   function drawDrafts() {
     byId('draft').innerHTML = String(html`${Object.entries(store.drafts).map(([id, d]) => html`<option value="${id}"${id === store.current && html` selected`}>${[d.number, d.to.name || d.title].filter(Boolean).join(' - ') || 'Untitled quote'}</option>`)}`);
@@ -421,6 +442,7 @@ export function startEditor(assets) {
     if (!store.drafts[chosen]) return;
     store.current = chosen; q = store.drafts[chosen]; say(''); redraw();
   });
+  byId('theme').addEventListener('change', (e) => { store.theme = themeChoice(e.target.value); applyTheme(); save(); });
   byId('confirm').addEventListener('close', (e) => {
     if (e.target.returnValue !== 'yes') return;
     delete store.drafts[doomed];
@@ -455,5 +477,6 @@ export function startEditor(assets) {
   window.addEventListener('pagehide', () => save());
 
   load();
+  applyTheme();
   redraw();
 }

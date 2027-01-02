@@ -1,33 +1,40 @@
-:root { --ink: #1c2321; --muted: #56605c; --line: #cfd6d2; --tint: #f1f4f2; --brand: #1f6f54; --link: #185a44; color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; color: var(--ink); background: #fff; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
-.top { border-bottom: 1px solid var(--line); }
-.top div, main, footer { max-width: 860px; margin: 0 auto; padding: 0 20px; }
-.top div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; min-height: 56px; }
-.top strong { font-size: 19px; color: var(--brand); margin-right: auto; }
-.top a { padding: 8px 0; }
-.top a[aria-current] { color: var(--ink); font-weight: 600; text-decoration: none; }
-a { color: var(--link); }
-a:focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
-main { padding-top: 12px; padding-bottom: 40px; }
-h1 { font-size: 32px; line-height: 1.2; margin: 28px 0 12px; text-wrap: balance; }
-h2 { font-size: 22px; line-height: 1.3; margin: 40px 0 10px; }
-h3 { font-size: 17px; margin: 26px 0 8px; }
-p, ul, ol { margin: 0 0 14px; max-width: 70ch; }
-.lead { font-size: 19px; color: var(--muted); }
-.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
-.actions a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid #87918c; border-radius: 6px; text-decoration: none; font-weight: 600; color: var(--ink); }
-.actions a:first-child { background: var(--brand); border-color: var(--brand); color: #fff; }
-img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; margin: 20px 0; }
-.scroll { overflow-x: auto; margin: 0 0 18px; }
-table { border-collapse: collapse; width: 100%; font-size: 15px; }
-th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--ink); padding: 6px 14px 6px 0; white-space: nowrap; }
-td { border-bottom: 1px solid var(--line); padding: 8px 14px 8px 0; vertical-align: top; }
-code, pre { font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; }
-code { background: var(--tint); padding: 1px 5px; border-radius: 4px; }
-pre { background: var(--tint); padding: 14px 16px; border-radius: 6px; overflow-x: auto; margin: 0 0 18px; }
+/* Layout of the documentation pages. Colours and type come from theme.css. */
+body { font-size: 16.5px; line-height: 1.65; }
+.top { color: var(--on-cover); background: var(--cover); }
+.top div { max-width: 980px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; min-height: 64px; }
+.top strong { margin-right: auto; font: 400 26px/1.1 var(--display); }
+.top a { padding: 9px 0; color: var(--on-cover); }
+.top a[aria-current] { font-weight: 700; text-decoration-thickness: 3px; text-decoration-color: var(--mark); text-underline-offset: 6px; }
+.top :focus-visible { outline-color: var(--focus-cover); }
+.theme { display: flex; margin: 0; padding: 0; border: 0; }
+.theme legend, .theme input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.theme label { min-height: 40px; padding: 8px 10px; border: 1px solid var(--cover-line); font-size: 14px; line-height: 22px; cursor: pointer; }
+.theme label + input + label { border-left: 0; }
+.theme input:checked + label { color: var(--on-mark); background: var(--mark); }
+.theme input:focus-visible + label { outline: 3px solid var(--focus-cover); outline-offset: 2px; }
+main { max-width: 980px; margin: 0 auto; padding: 44px 64px 48px; background: radial-gradient(circle at 7px 9px, var(--desk) 0 3px, transparent 3.5px) 0 0 / 14px 18px repeat-x, var(--paper); }
+a { color: var(--link); text-underline-offset: 3px; }
+h1 { font: 400 42px/1.15 var(--display); margin: 8px 0 14px; text-wrap: balance; }
+h2 { font: 400 27px/1.25 var(--display); margin: 44px 0 12px; padding-top: 16px; border-top: 2px solid var(--ink); }
+h3 { font-size: 18px; line-height: 1.35; margin: 28px 0 8px; }
+p, ul, ol { margin: 0 0 14px; max-width: 68ch; }
+li + li { margin-top: 6px; }
+.lead { font-size: 20px; line-height: 1.5; color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 28px; }
+.actions a { display: inline-flex; align-items: center; min-height: 46px; padding: 8px 20px; border: 1px solid var(--edge); border-radius: var(--radius); text-decoration: none; font-weight: 600; color: var(--ink); }
+.actions a:hover { text-decoration: underline; }
+.actions a:first-child { background: var(--go); border-color: var(--go); color: var(--on-go); }
+img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); margin: 20px 0; }
+.scroll { overflow-x: auto; margin: 0 0 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; border-bottom: 2px solid var(--ink); padding: 6px 14px 6px 0; white-space: nowrap; }
+td { border-bottom: 1px solid var(--line); padding: 9px 14px 9px 0; vertical-align: top; }
+code, pre { font: 14px/1.55 var(--figures); }
+code { background: var(--tint); padding: 1px 5px; }
+pre { background: var(--tint); padding: 14px 16px; overflow-x: auto; margin: 0 0 20px; }
 pre code { background: none; padding: 0; }
-.note { border-left: 4px solid var(--brand); background: var(--tint); padding: 12px 16px; margin: 0 0 18px; max-width: 70ch; }
+/* A note is written on the yellow carbon copy. */
+.note { background: var(--sheet); padding: 14px 18px; margin: 0 0 20px; max-width: 70ch; }
 .note p:last-child { margin-bottom: 0; }
-footer { border-top: 1px solid var(--line); padding-top: 16px; padding-bottom: 30px; color: var(--muted); font-size: 14px; }
-@media (max-width: 600px) { h1 { font-size: 26px; } .lead { font-size: 17px; } }
+footer { max-width: 980px; margin: 0 auto; padding: 18px 64px 30px; color: var(--muted); background: var(--paper); border-top: 1px solid var(--line); font-size: 14.5px; }
+@media (max-width: 760px) { main { padding: 34px 18px 36px; } footer { padding-inline: 18px; } .top div { padding-inline: 18px; } .top strong { flex: 1 0 100%; } h1 { font-size: 31px; } h2 { font-size: 23px; } .lead { font-size: 18px; } }

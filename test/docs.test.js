@@ -65,7 +65,8 @@ test('the check code on the format page is the shape the code produces', () => {
 test('the documentation pages load nothing from outside and carry no private details', () => {
   assert.ok(pages.includes('index.html') && pages.includes('format.html'));
   for (const name of pages) {
-    const page = read(name);
+    // The page's own address in the head is for search engines. A browser does not load it.
+    const page = read(name).replace(/<link rel="canonical" href="https:\/\/ragnar-lothbrok\.github\.io\/quotetick\/docs\/[a-z.]*">/, '');
     assert.doesNotMatch(page, /<script|<iframe|<style|\sstyle=|@import|url\(/i, name);
     for (const [, target] of page.matchAll(/\s(?:src|href)="([^"]*)"/g)) {
       // Links to the source are fine; anything the page loads must be a local file.
@@ -76,6 +77,6 @@ test('the documentation pages load nothing from outside and carry no private det
     assert.doesNotMatch(page, /[\w.+-]+@[\w-]+\.\w/, name + ' has an email address');
     assert.doesNotMatch(page, /\/Users\/|\/home\//, name + ' has a local path');
   }
-  assert.doesNotMatch(read('site.css'), /@import|url\(/);
+  for (const css of ['site.css', 'theme.css']) assert.doesNotMatch(read(css), /@import|url\(/, css);
   assert.doesNotMatch(read('example-quote.json'), /@/);
 });

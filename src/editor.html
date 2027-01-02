@@ -5,13 +5,30 @@
 <meta http-equiv="Content-Security-Policy" content="%%CSP%%">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Write a quote with options, GST and payment milestones, and send it as one HTML file. Free, open source, and it runs in your browser.">
-<title>Quotetick - quotes your client can adjust</title>
+<title>Quote builder with GST and client options | Quotetick</title>
+<meta name="description" content="Free quote and estimate builder with GST. Clients tick packages and add-ons and see the total change. No sign-up, no server, works offline.">
+<link rel="canonical" href="https://ragnar-lothbrok.github.io/quotetick/">
+<meta name="theme-color" content="#25346b">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Quotetick">
+<meta property="og:title" content="Quote builder with GST and client options">
+<meta property="og:description" content="Send a quote your client can adjust. They tick packages and add-ons, and the total follows. Free, and no sign-up.">
+<meta property="og:url" content="https://ragnar-lothbrok.github.io/quotetick/">
+<meta property="og:image" content="https://ragnar-lothbrok.github.io/quotetick/docs/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A quote with ticked options beside a paper tape that adds up the total">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Quote builder with GST and client options">
+<meta name="twitter:description" content="Send a quote your client can adjust. They tick packages and add-ons, and the total follows.">
+<meta name="twitter:image" content="https://ragnar-lothbrok.github.io/quotetick/docs/preview.png">
+<link rel="icon" type="image/svg+xml" href="%%ICON%%">
+<script type="application/ld+json">%%DATA%%</script>
 <style>%%CSS%%</style>
 </head>
 <body>
 <header class="bar">
-  <h1>Quotetick</h1>
+  <h1>Quotetick <span>Quote and estimate builder</span></h1>
   <label class="draft"><span class="sr">Draft</span><select id="draft"></select></label>
   <div class="bar-actions">
     <button type="button" data-act="new">New</button>
@@ -24,6 +41,7 @@
       <button type="button" data-act="restore">Restore a backup</button>
       <button type="button" data-act="delete">Delete this draft</button>
     </div></details>
+    <label class="theme"><span class="sr">Colours</span><select id="theme"><option value="auto">Auto colours</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     <button type="button" data-act="verify">Check an acceptance</button>
     <button type="button" class="primary" data-act="export">Download quote</button>
   </div>
@@ -33,8 +51,28 @@
 <p id="status" role="status"></p>
 <div class="work" data-show="edit">
   <form id="form" autocomplete="off" novalidate></form>
+  <aside id="tape" class="tape" aria-label="Running total"></aside>
   <section class="preview" aria-label="Preview"><div class="preview-head"><p>What your client sees</p><button type="button" data-act="open">Open as client</button></div><div id="preview"></div></section>
 </div>
+<section class="about" aria-label="About Quotetick"><div>
+  <div><h2>A quote your client can adjust</h2>
+    <p>Quotetick is a free quote builder for freelancers, consultants and small agencies. You write one quote with fixed items, packages to choose from and optional add-ons. Your client opens it, ticks what they want and sees the total, the tax and each payment change.</p>
+    <p>It handles Indian GST, with CGST and SGST or IGST, and it also works with a single tax such as VAT or with no tax. It shows amounts in rupees with lakh and crore grouping, or in eight other currencies.</p>
+    <p><a href="sample-quote.html">See a sample quote</a> as a client would, or <a href="docs/">read how it works</a>.</p></div>
+  <div><h2>How to make a quote</h2>
+    <ol><li>Choose <strong>New</strong> and fill in your business, the client and the scope of work.</li>
+      <li>Add the items, then any packages or add-ons the client may choose. Enter the tax rate on each.</li>
+      <li>Watch the running total and check the client's sheet.</li>
+      <li>Choose <strong>Download quote</strong> and send the file by email or chat.</li>
+      <li>When the client sends back their summary, paste it into <strong>Check an acceptance</strong>.</li></ol></div>
+  <div><h2>Questions people ask</h2>
+    <h3>Is it free, and do I need an account?</h3><p>It is free and open source, and there is no account. Your drafts stay in your browser.</p>
+    <h3>How does the client open the quote?</h3><p>It is one HTML file. It opens in any current web browser, on a phone or a computer, and works without an internet connection. They can also print it or save it as a PDF.</p>
+    <h3>Can I quote prices that already include GST?</h3><p>Yes. Tick "The prices I type already include tax" and the tax is worked back out of each price.</p></div>
+  <div><h2>Before you rely on it</h2>
+    <h3>Is a quote the same as a tax invoice?</h3><p>No. A quote is an offer. Quotetick does not make invoices and does not give tax advice. You enter the tax rates yourself.</p>
+    <h3>Is the client's acceptance a signature?</h3><p>No. The summary shows what they chose, and the check tells you whether it agrees with your copy. It does not prove who sent it, so get a signed agreement if the amount matters.</p></div>
+</div></section>
 <footer class="foot"><p>Drafts are kept in this browser only. Quotetick does not give tax advice, and a quote is not a tax invoice. <a href="https://github.com/ragnar-lothbrok/quotetick">Source and documentation</a></p></footer>
 <dialog id="verify"><form method="dialog"><h2>Check an acceptance</h2>
   <p>Paste the summary your client sent. It is compared with your own copy: one of the last 40 quotes downloaded from this browser, or the open draft if it is the same quote.</p>

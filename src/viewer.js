@@ -1,10 +1,10 @@
-import { normalizeQuote, buildAcceptance, quoteChecksum, parseScaled, fitsQty, lineNet, qtyOf, qtyText, formatMoney } from './core.js';
+import { normalizeQuote, buildAcceptance, quoteChecksum, parseScaled, fitsQty, lineNet, qtyOf, qtyText, formatMoney, computeTotals } from './core.js';
 import { renderQuote, renderFigures, readableOn, showDate, qtyRange } from './render.js';
 
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 /** Put a live quote inside `root` (an element or a shadow root). */
-export function mountQuote(root, q, { expectedChecksum = '' } = {}) {
+export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {} } = {}) {
   root.innerHTML = String(renderQuote(q));
   const $ = (name) => root.querySelector(`[data-ql="${name}"]`);
   const article = root.querySelector('.ql');
@@ -22,7 +22,16 @@ export function mountQuote(root, q, { expectedChecksum = '' } = {}) {
     addons: [...root.querySelectorAll('input[name="ql-addon"]:checked')].map((e) => e.value),
     qty,
   });
-  const redraw = () => { $('figures').innerHTML = String(renderFigures(q, selection())); refresh(); };
+  const onTape = () => new Set([...root.querySelectorAll('[data-line]')].map((e) => e.dataset.line));
+  const redraw = () => {
+    const before = onTape();
+    const sel = selection();
+    $('figures').innerHTML = String(renderFigures(q, sel));
+    $('running').textContent = formatMoney(computeTotals(q, sel).total, q.currency);
+    root.querySelectorAll('[data-line]').forEach((e) => e.classList.toggle('ql-new', !before.has(e.dataset.line)));
+    onChoice(sel);
+    refresh();
+  };
   const summary = $('summary');
   const refresh = () => {
     summary.value = buildAcceptance(q, selection(), { name: $('name').value, note: $('note').value, when: showDate(localToday()) });

@@ -1,16 +1,23 @@
 # Quotetick
 
-Quotetick is a quote and proposal builder for freelancers and small agencies. You write a quote with packages and optional add-ons, download it as one HTML file and send it to your client. The client opens the file, ticks what they want, watches the total change, and sends back a short acceptance summary.
+Quotetick is a free quote and estimate builder with GST, for freelancers, consultants and small agencies. A fixed PDF quote means a new version every time the client wants something added or dropped. With Quotetick you write one quote with packages and optional add-ons and send it as a single HTML file. The client ticks what they want, watches the total change, and sends back a short acceptance summary.
 
 It runs entirely in the browser. There is no account, no server and nothing to install, and the file you send works offline.
 
 **[Open the editor](https://ragnar-lothbrok.github.io/quotetick/)** · **[See a sample quote](https://ragnar-lothbrok.github.io/quotetick/sample-quote.html)** · **[Documentation](https://ragnar-lothbrok.github.io/quotetick/docs/)**
 
-![The Quotetick editor with a made-up sample quote: the form is on the left and the client's view is on the right](docs/screenshot.png)
+![The Quotetick editor with a made-up sample quote: the sender's yellow copy on the left, the running-total tape in the middle and the client's sheet on the right](docs/screenshots/desktop-light.png)
+
+The editor looks like an estimate book. Your copy is the yellow carbon sheet and the client gets the white one. A paper tape between them adds up every chosen line, and follows along as boxes are ticked. It comes in light and dark:
+
+| Dark | On a phone, as the client sees it |
+| --- | --- |
+| ![The same editor in dark colours](docs/screenshots/desktop-dark.png) | <img src="docs/screenshots/phone.png" width="260" alt="A quote on a phone: two add-ons ticked, with the running total at the foot of the screen"> |
 
 ## Features
 
 - **Options the client can choose.** Fixed items, one or more choose-one groups of packages and any number of optional add-ons. Totals, tax and payment amounts update as the client ticks.
+- **A running total.** Each chosen line is listed with the sum so far, for you beside the form and for the client on the quote.
 - **Quantities the client can set.** Let the client choose the number of hours, months or pages, between a lowest and a highest that you set.
 - **Prices before or including tax.** Type prices before tax, or type the final price and have the tax worked back out.
 - **Indian GST.** CGST and SGST (or UTGST) within a state, IGST across states, a rate per item, optional HSN/SAC codes, and a GSTIN check for typing mistakes.
@@ -22,6 +29,7 @@ It runs entirely in the browser. There is no account, no server and nothing to i
 - **An acceptance check.** Paste the client's summary back into the editor to compare it with your own copy.
 - **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
 - **Reuse.** Copy a client's details or an item from any other draft.
+- **Light and dark.** The editor follows your system, or you can choose. The quote itself stays white paper.
 - **Backup.** Save every draft in one password-protected file and restore it in another browser.
 
 ## Quick start
@@ -190,12 +198,12 @@ flowchart LR
   channel -->|"sender pastes the summary"| editor
 ```
 
-- **Editor page**: the form, the live preview, drafts, export, import, backup and the acceptance check. Code in `src/editor.js`, `src/editor.html` and `src/editor.css`.
+- **Editor page**: the form, the live preview, drafts, export, import, backup and the acceptance check. Code in `src/editor.js`, `src/editor.html` and `src/editor.css`, with the colours and type in `docs/theme.css`, which the documentation pages share.
 - **Quote file**: the single HTML file the client opens. It holds the quote as markup, the quote data and a small script for options, quantities, totals, copy and print. Built by `src/export.js`; its script is `src/viewer.js` and its look is `src/quote.css`.
 - **Shared logic**: money, tax, GSTIN, words, checksum and acceptance in `src/core.js`; markup and escaping in `src/render.js`. Both pages use the same two files, so the preview and the sent file cannot differ.
 - **Backup**: the password-protected file of all drafts, in `src/backup.js`.
 - **Sample**: the made-up quote the editor starts with, in `src/sample.js`.
-- **Build script**: `build.mjs` joins the source files into `dist/index.html`, writes `dist/sample-quote.html` and copies `docs/` into `dist/docs/`.
+- **Build script**: `build.mjs` joins the source files into `dist/index.html`, writes `dist/sample-quote.html`, `dist/sitemap.xml` and `dist/robots.txt`, and copies `docs/` into `dist/docs/`.
 - **GitHub Actions workflow**: `.github/workflows/ci.yml` runs the tests and the build, then publishes `dist/` to GitHub Pages from the `main` branch.
 - **GitHub Pages**: outside the project. It only hands out the static files. It receives nothing from either browser.
 - **Browser localStorage**: where drafts are kept, under one key. See the data model below.
@@ -261,6 +269,7 @@ erDiagram
   PACKAGE_GROUP ||--o{ ITEM : "group, packages only"
   STORE {
     string current "id of the open draft"
+    string theme "auto, light or dark"
   }
   QUOTE {
     string format "always quotetick"
@@ -331,7 +340,7 @@ Totals, tax lines and the checksum are never stored. They are worked out from th
 
 Where state is kept:
 
-- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, and a copy of each of the last 40 quotes downloaded.
+- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, a copy of each of the last 40 quotes downloaded, and your choice of light or dark colours. On the documentation pages that choice is not saved.
 - **In the quote file**: the quote data sits inside the file. The client's choices live only in the page while it is open. Nothing is saved, and reloading the file starts again from the sender's defaults.
 - **Nowhere else**: not in the URL, not in cookies, and not on any server.
 
@@ -377,11 +386,12 @@ npm test
 npm run build
 ```
 
-`npm test` runs every test with Node's built-in test runner. `npm run build` writes three things into `dist/`:
+`npm test` runs every test with Node's built-in test runner. `npm run build` writes these into `dist/`:
 
 - `dist/index.html`: the whole editor in one file. Open it in a browser.
 - `dist/sample-quote.html`: the sample as a client sees it.
 - `dist/docs/`: a copy of the documentation pages.
+- `dist/sitemap.xml` and `dist/robots.txt`: for search engines.
 
 ### Configuration
 
@@ -397,6 +407,7 @@ There is none. Quotetick has no settings file, no environment variables and no k
 | `src/export.js` | Builds the exported HTML file. |
 | `src/editor.js`, `src/editor.html`, `src/editor.css` | The editor page. |
 | `src/quote.css` | The look of a quote, on screen and in print. |
+| `docs/theme.css` | The colours, type and spacing of the editor and the documentation pages, light and dark. |
 | `src/sample.js` | The made-up sample quote. |
 | `src/backup.js` | The password-protected backup file. |
 | `build.mjs` | Joins the source files into one page. |

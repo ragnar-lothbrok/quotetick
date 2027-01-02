@@ -79,6 +79,16 @@ function metaText(q, it) {
   return bits.join(' · ');
 }
 
+/** Every chosen line with the sum so far, like the paper strip from an adding machine. */
+export function renderTape(q, t) {
+  const m = (n) => formatMoney(n, q.currency);
+  let sum = 0;
+  return html`<ol class="ql-tape">${t.lines.map((l) => {
+    sum += l.net;
+    return html`<li data-line="${l.id}"><span class="ql-tape-name">${l.item.name || 'Item without a name'}${l.item.qtyAdjust && ` (${qtyText(l.qty, l.item.unit)})`}</span><span class="ql-tape-add">+ ${m(l.net)}</span><span class="ql-tape-sum"><span class="ql-sr">Running total </span>${m(sum)}</span></li>`;
+  })}</ol>`;
+}
+
 /** The part of the page that changes when the client ticks something. */
 export function renderFigures(q, sel) {
   const t = computeTotals(q, sel);
@@ -88,7 +98,7 @@ export function renderFigures(q, sel) {
   const columns = s.type === 'intra' ? [['CGST', 'central'], [s.local, 'local']]
     : s.type === 'single' ? [[q.tax.label, 'single']] : s.type === 'none' ? [] : [['IGST', 'integrated']];
   const half = (r) => (s.type === 'intra' ? unscale(r.rate * 5, 3) + '%' : formatPercent(r.rate));
-  return html`<section class="ql-totals"><h2>Total for your selection</h2><dl>
+  return html`<section class="ql-totals"><h2>Total for your selection</h2>${t.lines.length > 0 && renderTape(q, t)}<dl>
     ${row(t.inclusive ? 'Subtotal, tax included' : 'Subtotal', t.subtotal)}
     ${t.discount > 0 && row(q.discount.label || 'Discount', -t.discount)}
     ${(t.discount > 0 || t.inclusive) && columns.length > 0 && row(t.inclusive ? 'Of which taxable value' : 'Taxable value', t.taxable)}
@@ -110,7 +120,7 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   const addons = of('addon');
   return html`<article class="ql">
   <header class="ql-head"><div class="ql-brand">${q.logo && html`<img src="${q.logo}" alt="">`}<span class="ql-brand-name">${q.from.name}</span></div>
-    <dl class="ql-meta"><div><dt>Quote</dt><dd>${q.number || '—'}</dd></div>${q.date && html`<div><dt>Date</dt><dd>${showDate(q.date)}</dd></div>`}${q.validUntil && html`<div><dt>Valid until</dt><dd>${showDate(q.validUntil)}</dd></div>`}</dl></header>
+    <dl class="ql-meta"><div class="ql-number"><dt>Quote</dt><dd>${q.number || '—'}</dd></div>${q.date && html`<div><dt>Date</dt><dd>${showDate(q.date)}</dd></div>`}${q.validUntil && html`<div><dt>Valid until</dt><dd>${showDate(q.validUntil)}</dd></div>`}</dl></header>
   <div data-ql="notice" role="status"></div>
   <h1>${q.title || 'Quote'}</h1>
   <div class="ql-parties">${partyBlock('From', q.from, gst)}${partyBlock('For', q.to, gst)}</div>
@@ -122,7 +132,8 @@ export function renderQuote(q, sel = defaultSelection(q)) {
   ${packageGroupsOf(q).map((g) => html`<fieldset><legend>${g.title}</legend>${g.items.map((it) => optionCard(q, it, sel))}</fieldset>`)}
   ${addons.length > 0 && html`<fieldset><legend>Optional add-ons</legend>${addons.map((it) => optionCard(q, it, sel))}</fieldset>`}
   ${q.tax.mode !== 'none' && html`<p class="ql-muted ql-small">${q.tax.inclusive ? 'Item prices include tax.' : 'Item prices are before tax.'}</p>`}
-  <div data-ql="figures" aria-live="polite">${renderFigures(q, sel)}</div>
+  <p class="ql-running" aria-live="polite"><span>Running total</span> <strong data-ql="running">${m(computeTotals(q, sel).total)}</strong></p>
+  <div data-ql="figures">${renderFigures(q, sel)}</div>
   ${q.terms.trim() && html`<section class="ql-prose"><h2>Terms</h2>${rich(q.terms)}</section>`}
   <section class="ql-accept" data-ql="accept" hidden><h2>Accept this quote</h2>
     <p>Choose your options above${q.items.some((i) => i.qtyAdjust) && ', set the quantities you want'}, add your name, then send this summary back. Nothing is sent until you send it yourself.</p>
