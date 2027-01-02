@@ -1,4 +1,4 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection } from './core.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection, normalizeBook, saveToBook, itemLabel } from './core.js';
 import { html, renderTape } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
@@ -20,7 +20,7 @@ export function startEditor(assets) {
   const page = document.createElement('div');
   shadow.append(page);
 
-  let store = { current: '', drafts: {}, sent: [], theme: 'auto' };
+  let store = { current: '', drafts: {}, sent: [], book: { clients: [], items: [] }, theme: 'auto' };
   let q;
 
   // ---------- storage ----------
@@ -30,6 +30,7 @@ export function startEditor(assets) {
       if (s && typeof s === 'object') {
         for (const [id, d] of Object.entries(s.drafts || {})) if (/^d[a-z0-9]+$/.test(id)) store.drafts[id] = normalizeQuote(d);
         store.sent = (Array.isArray(s.sent) ? s.sent : []).map((x) => normalizeQuote(x));
+        store.book = normalizeBook(s.book);
         store.current = s.current;
         store.theme = themeChoice(s.theme);
       }
@@ -87,13 +88,17 @@ export function startEditor(assets) {
       ${area('Address', key + '.address', 2)}
       ${gst && select(key === 'from' ? 'Your state' : 'Client state', key + '.state', stateOptions())}
       ${gst && field(key === 'from' ? 'Your GSTIN' : 'Client GSTIN (optional)', key + '.gstin', { max: 20 })}
-      ${key === 'to' && copyPicker('client', 'Copy the details of a client from another draft', clientChoices(store.drafts, store.current))}</div>
+      ${key === 'to' && copyPicker('client', 'Fill in from a saved client or another draft', clientChoices(store.drafts, store.current, store.book.clients))}</div>
+      ${key === 'to' && html`<div class="row-actions"><button type="button" data-act="save-client">Save this client</button></div>`}
       ${key === 'from' && html`<div class="grid"><div><label>Logo<input type="file" data-logo accept="image/png,image/jpeg,image/webp,image/gif"></label>${q.logo && html`<div class="logo"><img src="${q.logo}" alt="Current logo"><button type="button" data-act="remove-logo">Remove logo</button></div>`}</div>
       <label>Accent colour<input type="color" data-p="accent" value="${q.accent}"></label></div>`}</section>`;
   }
 
-  // A list of things found in the other drafts. Choosing one copies it into this draft.
-  const copyPicker = (what, label, choices, extra = '') => choices.length > 0 && html`<label class="w6">${label}<select data-copy="${what}" data-kind="${extra}"><option value="">Choose</option>${choices.map((c) => html`<option value="${c.key}">${c.label}</option>`)}</select></label>`;
+  // Saved clients or items, and ones found in the other drafts. Choosing one copies it into this draft.
+  const copyPicker = (what, label, choices, extra = '') => {
+    const part = (name, rows) => rows.length > 0 && html`<optgroup label="${name}">${rows.map((c) => html`<option value="${c.key}">${c.label}</option>`)}</optgroup>`;
+    return choices.length > 0 && html`<label class="w6">${label}<select data-copy="${what}" data-kind="${extra}"><option value="">Choose</option>${part('Saved', choices.filter((c) => c.saved))}${part('From other drafts', choices.filter((c) => !c.saved))}</select></label>`;
+  };
 
   function itemFields(it, i) {
     const p = `items.${i}.`;
@@ -107,11 +112,11 @@ export function startEditor(assets) {
       ${check('The client can change the quantity', p + 'qtyAdjust')}
       ${it.qtyAdjust && html`${number('Lowest quantity', p + 'qtyMin', 'qty')}${number('Highest quantity', p + 'qtyMax', 'qty')}${number('In steps of', p + 'qtyStep', 'qty')}`}</div>
       <div class="item-foot">${it.kind === 'fixed' ? html`<span></span>` : html`<label class="check"><input type="checkbox" data-pick="${i}"${it.selected && html` checked`}><span>${it.kind === 'package' ? 'Selected to start with' : 'Ticked to start with'}</span></label>`}
-      <div><button type="button" data-act="up" data-i="${i}" aria-label="Move ${it.name || what} up">Move up</button><button type="button" data-act="remove-item" data-i="${i}" aria-label="Remove ${it.name || what}">Remove</button></div></div></div>`;
+      <div><button type="button" data-act="save-item" data-i="${i}" aria-label="Save ${it.name || what} to the price list">Save to price list</button><button type="button" data-act="up" data-i="${i}" aria-label="Move ${it.name || what} up">Move up</button><button type="button" data-act="remove-item" data-i="${i}" aria-label="Remove ${it.name || what}">Remove</button></div></div></div>`;
   }
 
   const rowsOf = (kind, groupId = '') => q.items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind && (it.group || '') === groupId);
-  const copyItem = (kind) => html`<div class="grid">${copyPicker('item', 'Or copy one from another draft', itemChoices(store.drafts, store.current, q.currency), kind)}</div>`;
+  const copyItem = (kind) => html`<div class="grid">${copyPicker('item', 'Or copy one from the price list or another draft', itemChoices(store.drafts, store.current, q.currency, store.book.items), kind)}</div>`;
 
   function group(kind, title, add, hint) {
     return html`<section><h2>${title}</h2>${hint && html`<p class="hint">${hint}</p>`}${rowsOf(kind).map(([it, i]) => itemFields(it, i))}
@@ -255,14 +260,14 @@ export function startEditor(assets) {
   });
   function copyFrom(el) {
     if (el.dataset.copy === 'client') {
-      const found = clientChoices(store.drafts, store.current).find((c) => c.key === el.value);
+      const found = clientChoices(store.drafts, store.current, store.book.clients).find((c) => c.key === el.value);
       if (!found) return;
       q.to = found.party;
       if (!q.tax.placeOfSupply) q.tax.placeOfSupply = q.to.state;
       say(`Copied the details of ${found.party.name}. Check that the place of supply is still right.`);
       return redraw();
     }
-    const found = itemChoices(store.drafts, store.current, q.currency).find((c) => c.key === el.value);
+    const found = itemChoices(store.drafts, store.current, q.currency, store.book.items).find((c) => c.key === el.value);
     if (!found) return;
     if (!roomFor(q.items)) return say(`A quote can have up to ${LIMITS.rows} items.`, true);
     const kind = el.dataset.kind;
@@ -285,6 +290,13 @@ export function startEditor(assets) {
       if (url.length > LIMITS.logo) throw new Error('large');
       q.logo = url; say('Logo added.'); redraw();
     } catch { say('That image could not be used. Try a PNG or JPEG.', true); }
+  }
+
+  function drawBook(note = '') {
+    const list = (what, title, empty, label) => html`<h3>${title}</h3>${store.book[what].length ? html`<ul class="ledger">${store.book[what].map((x, i) => html`<li><span>${label(x)}</span><button type="button" data-act="forget" data-list="${what}" data-i="${i}" aria-label="Remove ${x.name}">Remove</button></li>`)}</ul>` : html`<p class="hint">${empty}</p>`}`;
+    byId('book-list').innerHTML = String(html`${list('clients', 'Clients', 'None yet. Fill in a client on a quote and choose Save this client.', (p) => [p.name, p.contact].filter((s) => s.trim()).join(', '))}
+      ${list('items', 'Price list', 'None yet. Choose Save to price list under any item.', (it) => itemLabel(it, it.currency))}`);
+    byId('book-msg').textContent = note;
   }
 
   // ---------- actions ----------
@@ -339,6 +351,26 @@ export function startEditor(assets) {
           ${r.sameNumber && html`<p>You do have a quote numbered ${r.sameNumber}, but its contents are different. The client may have an earlier version, or the file or check code may have been changed.</p>`}
           <p>This browser keeps the last ${LIMITS.sent} downloads. If you have the file you sent, import it from the More menu and check again.</p>`,
       }[r.status]());
+    },
+    'save-client'() {
+      if (!q.to.name.trim()) return say('Add the client name first.', true);
+      const result = saveToBook(store.book, 'clients', q.to);
+      if (result === 'full') return say(`The list is full at ${LIMITS.book} clients. Remove one first.`, true);
+      renderForm();
+      if (save()) say(`${result === 'added' ? 'Saved' : 'Updated the saved details of'} ${q.to.name.trim()}. They stay in this browser until you remove them under More, Saved clients and items.`);
+    },
+    'save-item'(b) {
+      const it = q.items[Number(b.dataset.i)];
+      if (!it.name.trim()) return say('Give the item a name first.', true);
+      const result = saveToBook(store.book, 'items', { ...it, currency: q.currency });
+      if (result === 'full') return say(`The price list is full at ${LIMITS.book} items. Remove one first.`, true);
+      renderForm();
+      if (save()) say(`${result === 'added' ? 'Added' : 'Updated'} ${it.name.trim()} in the price list at ${formatMoney(it.price, q.currency)}.`);
+    },
+    book() { drawBook(); byId('book').showModal(); },
+    'forget'(b) {
+      const [gone] = store.book[b.dataset.list].splice(Number(b.dataset.i), 1);
+      save(); drawBook(`Removed ${gone.name}. Quotes that use it are not changed.`); renderForm();
     },
     'remove-logo'() { q.logo = ''; redraw(); },
     'add-item'(b) {
@@ -418,11 +450,11 @@ export function startEditor(assets) {
       try {
         const backup = await openBackup(await file.text(), byId('restore-pass').value);
         update(true);
-        const { added, skipped } = mergeBackup(store, backup, freshId);
+        const { added, skipped, saved } = mergeBackup(store, backup, freshId);
         byId('restore').close();
         const kept = save();
         redraw();
-        if (kept) say(`${added === 1 ? 'One draft was' : added + ' drafts were'} added from the backup.${skipped ? ` ${skipped === 1 ? 'One was' : skipped + ' were'} already here and left alone.` : ''}`);
+        if (kept) say(`${added === 1 ? 'One draft was' : added + ' drafts were'} added from the backup.${skipped ? ` ${skipped === 1 ? 'One was' : skipped + ' were'} already here and left alone.` : ''}${saved ? ` ${saved} saved ${saved === 1 ? 'client or item was' : 'clients and items were'} added too.` : ''}`);
       } catch (e) {
         note(e.code === 'not-backup' ? 'That file is not a Quotetick backup.' : 'The file could not be opened. Either the password is wrong or the file has been changed or damaged.');
       }

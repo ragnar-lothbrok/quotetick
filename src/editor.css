@@ -118,6 +118,10 @@ dialog label + label { margin-top: 12px; }
 #verdict strong.bad { color: var(--bad); } #verdict strong.good { color: var(--good); }
 .dialog-msg:not(:empty) { margin: 12px 0 0; font-weight: 600; }
 .pgroup { border-top: 1px solid var(--rule); margin-top: 18px; padding-top: 14px; }
+.ledger { list-style: none; margin: 0 0 14px; padding: 0; border-bottom: 1px solid var(--rule); }
+.ledger li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 6px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.ledger li > span:first-child { flex: 1 1 220px; }
+dialog h3 { margin: 16px 0 6px; font-size: 15px; }
 .row-actions .hint { margin: 0; align-self: center; }
 
 @media (max-width: 1279px) {

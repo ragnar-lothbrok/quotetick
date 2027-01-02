@@ -60,7 +60,7 @@ test('restoring adds drafts and never replaces or removes one', async () => {
   const theirs = { drafts: [sample(), sample({ number: 'Q-2', title: 'Second quote' }), sample({ number: 'Q-3' }), sample({ number: 'Q-3' })], sent: [sample({ number: 'Q-sent' }), sample({ number: 'Q-other' })] };
   let n = 0;
   const result = mergeBackup(mine, theirs, () => 'dnew' + ++n);
-  assert.deepEqual(result, { added: 2, skipped: 2 });
+  assert.deepEqual(result, { added: 2, skipped: 2, saved: 0 });
   assert.deepEqual(Object.keys(mine.drafts), ['da', 'db', 'dnew1', 'dnew2']);
   assert.equal(mine.drafts.db, edited);
   assert.deepEqual([mine.drafts.dnew1.title, mine.drafts.dnew2.number], ['Second quote', 'Q-3']);

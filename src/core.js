@@ -33,7 +33,7 @@ export const OUTSIDE_INDIA = '96';
 // Union territories where the local half of the tax is UTGST rather than SGST.
 const UTGST_CODES = ['04', '26', '31', '35', '38', '97'];
 
-export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 40 };
+export const LIMITS = { money: 1e13, qty: 1e9, rows: 200, groups: 20, text: 20000, line: 300, logo: 700000, sent: 40, book: 500 };
 
 // ---------- integer arithmetic ----------
 
@@ -485,24 +485,60 @@ export const qtyText = (qty, unit) => unscale(qty, 3) + (unit ? ' ' + unit : '')
 
 // ---------- reuse between drafts ----------
 
-/** Clients found in the other drafts, one entry per distinct set of details. `drafts` is { id: quote }. */
-export function clientChoices(drafts, currentId) {
-  const seen = new Set();
+/** The saved clients and the price list, rebuilt field by field from whatever was stored. */
+export function normalizeBook(raw) {
+  const r = obj(raw);
+  const rows = (v, make, key) => {
+    const seen = new Map();
+    for (const x of (Array.isArray(v) ? v : []).map((e) => make(obj(e)))) if (x.name.trim()) seen.set(key(x), x);
+    return [...seen.values()].slice(0, LIMITS.book).sort((a, b) => (a.name + '\n' + (a.contact ?? '')).localeCompare(b.name + '\n' + (b.contact ?? '')));
+  };
+  return { clients: rows(r.clients, party, clientKey), items: rows(r.items, bookItem, bookItemKey) };
+}
+const tidy = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+const clientKey = (p) => tidy(p.name) + '\n' + tidy(p.contact);
+const bookItemKey = (it) => it.currency + '\n' + tidy(it.name);
+function bookItem(raw) {
+  const q = normalizeQuote({ currency: raw.currency, items: [{ ...raw, kind: 'fixed' }] });
+  const { id, kind, selected, group, ...item } = q.items[0];
+  return { ...item, currency: q.currency };
+}
+
+/** Save a client ("clients") or an item ("items"). One with the same name is replaced. Returns 'added', 'updated' or 'full'. */
+export function saveToBook(book, what, value) {
+  const [make, key] = what === 'clients' ? [party, clientKey] : [bookItem, bookItemKey];
+  const row = make(obj(value));
+  const at = book[what].findIndex((x) => key(x) === key(row));
+  if (at < 0 && book[what].length >= LIMITS.book) return 'full';
+  if (at < 0) book[what].push(row); else book[what][at] = row;
+  book[what].sort((a, b) => (a.name + '\n' + (a.contact ?? '')).localeCompare(b.name + '\n' + (b.contact ?? '')));
+  return at < 0 ? 'added' : 'updated';
+}
+
+const clientLabel = (p) => [p.name, p.contact].map((s) => s.trim()).filter(Boolean).join(', ');
+export const itemLabel = (it, currency) => `${it.name.trim()} - ${formatMoney(it.price, currency)}${it.unit ? ` (${it.unit})` : ''}`;
+
+/** Saved clients, then clients found in the other drafts, one entry per distinct set of details. `drafts` is { id: quote }. */
+export function clientChoices(drafts, currentId, saved = []) {
+  const seen = new Set(saved.map(stable));
+  const kept = saved.map((p, i) => ({ key: 'saved.' + i, label: clientLabel(p), party: { ...p }, saved: true }));
   const out = [];
   for (const [id, d] of Object.entries(drafts)) {
     if (id === currentId || !d.to.name.trim() || seen.has(stable(d.to))) continue;
     seen.add(stable(d.to));
-    out.push({ key: id, label: [d.to.name, d.to.contact].map((s) => s.trim()).filter(Boolean).join(', '), party: { ...d.to } });
+    out.push({ key: id, label: clientLabel(d.to), party: { ...d.to } });
   }
-  return out.sort((a, b) => a.label.localeCompare(b.label));
+  return [...kept, ...out.sort((a, b) => a.label.localeCompare(b.label))];
 }
 
 /**
- * Named items found in the other drafts that use the same currency, one entry per distinct item.
+ * Saved items, then named items found in the other drafts that use the same currency, one entry per distinct item.
  * The copy has no id and is not selected, so the caller decides where it goes.
  */
-export function itemChoices(drafts, currentId, currency) {
-  const seen = new Set();
+export function itemChoices(drafts, currentId, currency, saved = []) {
+  const kept = [];
+  saved.forEach(({ currency: money, ...item }, i) => { if (money === currency) kept.push({ key: 'saved.' + i, label: itemLabel(item, currency), item, saved: true }); });
+  const seen = new Set(kept.map((c) => stable(c.item)));
   const out = [];
   for (const [id, d] of Object.entries(drafts)) {
     if (id === currentId || d.currency !== currency) continue;
@@ -510,10 +546,10 @@ export function itemChoices(drafts, currentId, currency) {
       const { id: itemId, kind, selected, group, ...item } = it;
       if (!item.name.trim() || seen.has(stable(item))) continue;
       seen.add(stable(item));
-      out.push({ key: id + '.' + itemId, label: `${item.name.trim()} - ${formatMoney(item.price, currency)}${item.unit ? ` (${item.unit})` : ''}`, item });
+      out.push({ key: id + '.' + itemId, label: itemLabel(item, currency), item });
     }
   }
-  return out.sort((a, b) => a.label.localeCompare(b.label)).slice(0, LIMITS.rows);
+  return [...kept, ...out.sort((a, b) => a.label.localeCompare(b.label)).slice(0, LIMITS.rows)];
 }
 
 // ---------- acceptance summary ----------

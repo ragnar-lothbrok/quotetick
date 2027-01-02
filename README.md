@@ -28,7 +28,7 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **One file to send.** The exported quote is a single HTML file with no outside requests. The client can print it or save it as a PDF.
 - **An acceptance check.** Paste the client's summary back into the editor to compare it with your own copy.
 - **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
-- **Reuse.** Copy a client's details or an item from any other draft.
+- **Saved clients and a price list.** Keep the clients and items you use often, or copy them from any other draft.
 - **Light and dark.** The editor follows your system, or you can choose. The quote itself stays white paper.
 - **Backup.** Save every draft in one password-protected file and restore it in another browser.
 
@@ -56,13 +56,17 @@ Some email services block HTML attachments, and some phone mail apps show them w
 
 You can save a draft as JSON and import it on another computer. You can also import a quote file you sent earlier.
 
-### Copying from other drafts
+### Saved clients, a price list, and copying from other drafts
 
-The client section has a list of the clients in your other drafts. Pick one to copy the details in. Each item section has a list of the items in your other drafts that use the same currency. Nothing extra is stored for this: the lists are read from the drafts you already have, so deleting a draft removes its client and items from the lists.
+Choose **Save this client** in the client section, or **Save to price list** under an item, to keep it for later quotes. Each list in the form then offers your saved entries first, followed by the clients and items found in your other drafts. An item is offered only on a quote in the same currency.
+
+Saving a client with the same name and contact person, or an item with the same name and currency, updates the saved entry. Quotes that already use it do not change. **More → Saved clients and items** shows everything saved and lets you remove it.
+
+Saved entries stay in this browser until you remove them, even after the draft they came from is deleted. Clients and items that you have not saved are only read from your drafts, so they go when the draft goes.
 
 ### Backing up every draft
 
-**More → Back up all drafts** saves every draft, and the copies kept for checking acceptances, in one file locked with a password of at least 8 characters. **More → Restore a backup** opens it in another browser or on another computer. Restoring adds the drafts next to the ones already there. It never replaces or deletes one, and it skips a draft that is already there with exactly the same contents.
+**More → Back up all drafts** saves every draft, your saved clients and items, and the copies kept for checking acceptances, in one file locked with a password of at least 8 characters. **More → Restore a backup** opens it in another browser or on another computer. Restoring adds the drafts next to the ones already there. It never replaces or deletes one, and it skips a draft that is already there with exactly the same contents. Saved clients and items are added in the same way.
 
 **A forgotten password cannot be recovered.** There is no reset, because nothing but the password can open the file. The password is not stored. A short or common password can be guessed by anyone who gets hold of the file, so choose a long one.
 
@@ -154,7 +158,7 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - Cess, reverse charge and the composition scheme are not handled.
 - A quote can have up to 21 groups of packages.
 - A quantity the client changes must be a number between your lowest and highest, in the steps you set. There are no price breaks by quantity.
-- There is no saved address book or price list. Clients and items are copied from other drafts.
+- You can save up to 500 clients and 500 items. They are not shared between browsers, except through a backup.
 - A backup with a forgotten password cannot be opened by anyone.
 - **Check an acceptance** remembers the last 40 quotes downloaded in this browser. For an older one, or one sent from another computer, import the file you sent and check again.
 - A quote can have up to 200 items (fixed items, packages and add-ons together) and 200 payment milestones.
@@ -259,6 +263,8 @@ There is no database. Everything is one structure, the quote, held as a plain ob
 erDiagram
   STORE ||--o{ QUOTE : "drafts, by draft id"
   STORE ||--o{ QUOTE : "sent, last 40 downloads"
+  STORE ||--o{ PARTY : "saved clients, up to 500"
+  STORE ||--o{ ITEM : "price list, up to 500"
   QUOTE ||--|| PARTY : "from"
   QUOTE ||--|| PARTY : "to"
   QUOTE ||--|| TAX : "tax"
@@ -340,7 +346,7 @@ Totals, tax lines and the checksum are never stored. They are worked out from th
 
 Where state is kept:
 
-- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, a copy of each of the last 40 quotes downloaded, and your choice of light or dark colours. On the documentation pages that choice is not saved.
+- **In the editor**: in memory while the page is open, and in the browser's localStorage under the key `quotetick.v1`. That one entry holds the id of the open draft, every draft, a copy of each of the last 40 quotes downloaded, the clients and items you saved, and your choice of light or dark colours. On the documentation pages that choice is not saved.
 - **In the quote file**: the quote data sits inside the file. The client's choices live only in the page while it is open. Nothing is saved, and reloading the file starts again from the sender's defaults.
 - **Nowhere else**: not in the URL, not in cookies, and not on any server.
 
@@ -350,7 +356,7 @@ Files written and read:
 | --- | --- | --- | --- |
 | Quote file, `.html` | Download quote | The client's browser; the editor's import | The quote as markup, the quote data with its checksum, a style sheet and a script |
 | Draft, `.json` | Save draft as JSON | The editor's import | One quote object |
-| Backup, `.json` | Back up all drafts | Restore a backup | Every draft and sent copy, locked with a password |
+| Backup, `.json` | Back up all drafts | Restore a backup | Every draft, sent copy, and saved client and item, locked with a password |
 | Acceptance summary, plain text | The quote file | Check an acceptance | The chosen items and amounts, ending in a check code |
 
 Anything read back in, whether from storage, a file or a backup, goes through `normalizeQuote` first: unknown fields are dropped and missing or invalid ones get their default. The fields, limits, checksum, check code and backup file are described one by one on the [file format page](https://ragnar-lothbrok.github.io/quotetick/docs/format.html).
@@ -432,7 +438,7 @@ These were product choices with more than one reasonable answer. Each took the c
 5. **Client quantities: a typed quantity outside the limits is not used.** The quote keeps the last quantity that fits, says so next to the box, and the acceptance check refuses a summary with a quantity outside the limits.
 6. **Package groups: exactly one package per group.** There is no "none of these" choice. A sender who wants one adds a package priced at zero.
 7. **The longer check code (`QT2`) is used only when it is needed.** A quote with one group and no client quantities still gets the first version, and keeps the checksum it had before these options existed, so summaries for quotes already sent still check.
-8. **No saved address book or price list.** Clients and items are copied from other drafts instead, so the browser stores nothing it did not store before. A separate saved list would keep a client's details after their draft is deleted, which is a change to what the tool keeps and was left for the owner to decide.
+8. **Saved clients and the price list: nothing is saved unless you ask.** An entry is kept only when you choose to save it, because it stays after its draft is deleted. The other option was to save every client automatically.
 9. **Backup: no password recovery.** A recovery route would need either a copy of the key somewhere or a weaker lock. The dialog says plainly that a forgotten password means the file cannot be opened.
 10. **Backup: at least 8 characters, typed twice, and no strength meter.**
 11. **Backup: restoring only adds.** It never replaces or deletes a draft, and it does not change which draft is open. The other option was a full replace.

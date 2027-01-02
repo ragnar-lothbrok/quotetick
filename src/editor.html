@@ -37,6 +37,7 @@
       <button type="button" data-act="import">Import a draft or quote file</button>
       <button type="button" data-act="save-json">Save draft as JSON</button>
       <button type="button" data-act="sample">Add the sample quote</button>
+      <button type="button" data-act="book">Saved clients and items</button>
       <button type="button" data-act="backup">Back up all drafts</button>
       <button type="button" data-act="restore">Restore a backup</button>
       <button type="button" data-act="delete">Delete this draft</button>
@@ -80,15 +81,20 @@
   <div id="verdict" role="status"></div>
   <p class="hint">A match means the options and amounts agree with your copy. It does not prove who sent the text.</p>
   <div class="row-actions"><button type="button" class="primary" data-act="run-verify">Check</button><button value="close">Close</button></div></form></dialog>
+<dialog id="book"><form method="dialog"><h2>Saved clients and items</h2>
+  <p>These are kept in this browser, apart from your drafts. Deleting a draft does not remove them.</p>
+  <div id="book-list"></div>
+  <div id="book-msg" class="dialog-msg" role="status"></div>
+  <div class="row-actions"><button value="close">Close</button></div></form></dialog>
 <dialog id="backup"><form method="dialog"><h2>Back up all drafts</h2>
-  <p>This saves every draft, and the copies kept for checking acceptances, in one file locked with a password. Use it to move to another browser or computer.</p>
+  <p>This saves every draft, your saved clients and items, and the copies kept for checking acceptances, in one file locked with a password. Use it to move to another browser or computer.</p>
   <label>Password, at least 8 characters<input type="password" id="backup-pass" autocomplete="new-password" maxlength="200"></label>
   <label>The same password again<input type="password" id="backup-pass2" autocomplete="new-password" maxlength="200"></label>
   <p class="hint">A forgotten password cannot be recovered. Without it nobody can open the file, including you. The password is not stored anywhere, and a short or common one can be guessed.</p>
   <div id="backup-msg" class="dialog-msg" role="status"></div>
   <div class="row-actions"><button type="button" class="primary" data-act="run-backup">Save backup file</button><button value="close">Close</button></div></form></dialog>
 <dialog id="restore"><form method="dialog"><h2>Restore a backup</h2>
-  <p>Drafts from the backup are added next to the ones already here. Nothing is replaced or deleted.</p>
+  <p>Drafts, clients and items from the backup are added next to the ones already here. Nothing is replaced or deleted.</p>
   <label>Backup file<input type="file" id="restore-file" accept=".json,application/json"></label>
   <label>Password<input type="password" id="restore-pass" autocomplete="off" maxlength="200"></label>
   <div id="restore-msg" class="dialog-msg" role="status"></div>
