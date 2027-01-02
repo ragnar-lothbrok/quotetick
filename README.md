@@ -32,6 +32,7 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **A reply check.** Paste that text into the editor. An acceptance is compared with your own copy, line by line.
 - **A list of sent quotes.** See which ones are waiting, accepted, need changes or were declined, and revise any of them.
 - **Numbers and revisions.** A new quote takes the next number. A revision of Q-14 becomes Q-14 R2, dated today.
+- **Hindi quotes.** The headings and buttons on the client's quote can be in Hindi. The wording has not been checked by a language reviewer yet.
 - **Undo.** Anything you remove can be put back until you change something else, including a whole draft.
 - **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
 - **Paste from a spreadsheet.** Copy rows from a spreadsheet or a CSV file and add them as items in one go.
@@ -92,6 +93,12 @@ If any cell cannot be read, nothing is added, and each problem is listed with it
 When you remove an item, a group, a milestone, a saved entry or a draft, **Undo** appears next to the message. It works until you change something else.
 
 You can have the editor open in two tabs. Each keeps its own open draft, and what you save in one appears in the other.
+
+### A quote in Hindi
+
+Set **Language of the quote** to Hindi, and the headings, buttons, dates and messages your client sees are in Hindi. What you type is not translated, so write your items and terms in the language your client reads. The summary the client sends back stays in English, so that **Check a reply** can read it.
+
+**The Hindi wording has not been checked by a language reviewer.** Read the preview before you send. All of it is in one file, `src/words.js`, so corrections are easy to make.
 
 ### Backing up every draft
 
@@ -200,7 +207,9 @@ Rely on your own copy, not on the file that comes back. If the amount matters, g
 - A backup with a forgotten password cannot be opened by anyone.
 - **Sent quotes** keeps the newest 200 downloads in this browser, or fewer if they have large logos, so that they do not crowd out your drafts. For an older one, or one sent from another computer, import the file you sent and check again.
 - A quote can have up to 200 items (fixed items, packages and add-ons together) and 200 payment milestones.
-- The interface is in English only.
+- The editor is in English only. The client's quote can be in English or Hindi.
+- The Hindi wording has not been checked by a language reviewer.
+- A Hindi quote does not show the total in words.
 - It needs a current browser (2023 or later).
 
 ## Architecture and design
@@ -327,6 +336,7 @@ erDiagram
     string date
     string validUntil
     string currency
+    string language "en or hi"
     string accent
     string logo "image as a data address"
     string scope
@@ -416,7 +426,7 @@ Anything read back in, whether from storage, a file or a backup, goes through `n
 - **Everything read is normalised first.** Storage, imported files and backups are all treated as untrusted and rebuilt field by field, so a damaged or edited file cannot put the editor in a bad state.
 - **The checksum is worked out by the tool's own SHA-256.** It gives the same answer straight away in the editor, in a file opened from disk and in the tests, without depending on what a browser allows for local files.
 - **The acceptance check trusts only the sender's copy.** The summary carries a checksum, the choices and a total. The editor finds its own copy by checksum and works the total out again from its own prices, and compares with nothing if it has no such copy.
-- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups, client quantities, price breaks, cess and reverse charge are left out when switched off, so quotes sent before those options existed still check.
+- **Newer options stay out of the checksum while unused.** Tax-inclusive prices, package groups, client quantities, price breaks, cess, reverse charge and the language are left out when switched off, so quotes sent before those options existed still check.
 - **No dependencies and no bundler.** The build joins a handful of files into one page. There is nothing to install, audit or keep up to date.
 
 ## Development
@@ -453,6 +463,7 @@ There is none. Quotetick has no settings file, no environment variables and no k
 | Path | What it holds |
 | --- | --- |
 | `src/core.js` | Money, tax, GSTIN, amount in words, checksum and acceptance logic. No browser code, so the tests can run it directly. |
+| `src/words.js` | The fixed wording of a quote, in English and Hindi. |
 | `src/render.js` | Turns a quote into markup. All text is escaped here. |
 | `src/viewer.js` | The script inside an exported quote: options, totals, copy and print. |
 | `src/export.js` | Builds the exported HTML file. |
@@ -491,6 +502,9 @@ These were product choices with more than one reasonable answer. Each took the c
 11. **Backup: at least 8 characters, typed twice, and no strength meter.**
 12. **Backup: restoring only adds.** It never replaces or deletes a draft, and it does not change which draft is open. The other option was a full replace.
 13. **Backup: 600,000 rounds of PBKDF2-SHA-256 and AES-256-GCM**, both from the browser's own Web Crypto, with no added library.
+14. **Cess, reverse charge and composition are built but off.** A tax professional should review them. Until then the editor says they are not reviewed.
+15. **The Hindi wording is built but not reviewed.** A Hindi speaker should read `src/words.js`. Until then the editor says so when Hindi is chosen.
+16. **A revision is numbered R2, R3 and so on**, and a new quote takes the next free number. Both can be typed over.
 
 ## Contributing
 

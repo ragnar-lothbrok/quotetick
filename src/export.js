@@ -1,5 +1,6 @@
 import { normalizeQuote, quoteChecksum } from './core.js';
 import { renderQuote, esc } from './render.js';
+import { wordsFor } from './words.js';
 
 /** JSON that is safe inside a <script> element: no character that could end the element survives. */
 export function scriptJson(value) {
@@ -13,13 +14,13 @@ export function scriptJson(value) {
  */
 export function buildQuoteFile(raw, assets) {
   const q = normalizeQuote(raw);
-  const title = [q.title || 'Quote', q.number, q.from.name].filter(Boolean).join(' - ');
+  const title = [q.title || wordsFor(q).quote, q.number, q.from.name].filter(Boolean).join(' - ');
   return [
-    '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n',
+    `<!doctype html>\n<html lang="${q.language}">\n<head>\n<meta charset="utf-8">\n`,
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src '${assets.cssHash}'; script-src '${assets.jsHash}'; base-uri 'none'; form-action 'none'">\n`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="referrer" content="no-referrer">\n<meta name="robots" content="noindex">\n',
     `<title>${esc(title)}</title>\n<style>`, assets.css, '</style>\n</head>\n<body>\n',
-    '<noscript><p class="ql-noscript">Scripts are off here, so you can read this quote but not change the options. Open the file in a web browser to choose.</p></noscript>\n',
+    `<noscript><p class="ql-noscript">${esc(wordsFor(q).noScript)}</p></noscript>\n`,
     '<main id="quote">', String(renderQuote(q)), '</main>\n',
     '<script type="application/json" id="quote-data">', scriptJson({ checksum: quoteChecksum(q), quote: q }), '<\/script>\n',
     '<script>', assets.js, '<\/script>\n</body>\n</html>\n',

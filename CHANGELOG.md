@@ -4,6 +4,7 @@ Newest first. Quotes and drafts from any earlier version keep working, and keep 
 
 ## January 2027
 
+- The client's quote can be in Hindi. The wording has not been checked by a language reviewer.
 - Cess, reverse charge and the GST composition scheme, each off unless chosen. Not reviewed by a tax professional.
 - New quotes and duplicates take the next quote number, and a quote can be revised as R2, R3 and so on.
 - Undo for anything you remove, including a draft.

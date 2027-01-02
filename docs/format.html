@@ -60,6 +60,7 @@
 <tr><td><code>date</code></td><td>date or empty</td><td>Date of the quote.</td></tr>
 <tr><td><code>validUntil</code></td><td>date or empty</td><td>Last day the quote is valid. The quote file shows a notice after this day.</td></tr>
 <tr><td><code>currency</code></td><td>text</td><td>One of INR, USD, EUR, GBP, AED, SGD, AUD, CAD, JPY. Default INR.</td></tr>
+<tr><td><code>language</code></td><td>text</td><td>Language of the headings and buttons: <code>en</code> or <code>hi</code>. Default <code>en</code>.</td></tr>
 <tr><td><code>accent</code></td><td>text</td><td>Colour as six hex digits, such as <code>#1f6f54</code>.</td></tr>
 <tr><td><code>logo</code></td><td>text</td><td>A PNG, JPEG, WebP or GIF as a base64 data address, or empty. Up to 700,000 characters.</td></tr>
 <tr><td><code>from</code></td><td>party</td><td>Your business. See below.</td></tr>
@@ -160,7 +161,7 @@
 <h2>The checksum</h2>
 <p>The checksum is worked out from the whole quote object:</p>
 <ol>
-<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, <code>breaks</code> when empty, <code>cess</code> when 0, <code>reverse</code> when false, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
+<li>Leave out the fields that were added after the first release, wherever they are switched off: <code>inclusive</code> when false, <code>packageGroups</code> when empty, <code>group</code> when empty, <code>breaks</code> when empty, <code>cess</code> when 0, <code>reverse</code> when false, <code>language</code> when <code>en</code>, and the four <code>qty...</code> fields when <code>qtyAdjust</code> is false. A quote that uses none of them keeps the checksum it has always had.</li>
 <li>Write the rest as JSON with no spaces and with the keys of every object in alphabetical order.</li>
 <li>Take the SHA-256 of that text in UTF-8.</li>
 <li>Keep the first 16 hex digits, in groups of four joined by hyphens.</li>

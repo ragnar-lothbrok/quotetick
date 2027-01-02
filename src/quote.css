@@ -152,3 +152,5 @@ body { margin: 0; background: #d5d9e3 repeating-linear-gradient(90deg, transpare
   .ql h2, .ql legend { break-after: avoid; }
   .ql-scroll { overflow: visible; }
 }
+/* The engraved capitals are a Latin face. Devanagari needs its own weight and no gaps between letters. */
+.ql:lang(hi) :is(h1, h2, h3, legend) { font-family: system-ui, "Noto Sans Devanagari", sans-serif; font-weight: 700; font-variant: normal; letter-spacing: 0; }

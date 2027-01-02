@@ -1,10 +1,12 @@
 import { normalizeQuote, buildReply, quoteChecksum, parseScaled, fitsQty, lineNet, priceAt, qtyOf, qtyText, formatMoney, computeTotals } from './core.js';
 import { renderQuote, renderFigures, readableOn, showDate, qtyRange } from './render.js';
+import { wordsFor } from './words.js';
 
 const localToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 /** Put a live quote inside `root` (an element or a shadow root). */
 export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {} } = {}) {
+  const w = wordsFor(q);
   root.innerHTML = String(renderQuote(q));
   const $ = (name) => root.querySelector(`[data-ql="${name}"]`);
   const article = root.querySelector('.ql');
@@ -12,8 +14,8 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
   article.style.setProperty('--on-accent', readableOn(q.accent));
 
   const notices = [];
-  if (expectedChecksum && expectedChecksum !== quoteChecksum(q)) notices.push('The contents of this file have changed since it was exported. Ask the sender for a fresh copy before you rely on it.');
-  if (q.validUntil && q.validUntil < localToday()) notices.push(`This quote was valid until ${showDate(q.validUntil)}. Ask the sender whether it still stands.`);
+  if (expectedChecksum && expectedChecksum !== quoteChecksum(q)) notices.push(w.changed);
+  if (q.validUntil && q.validUntil < localToday()) notices.push(w.expired(showDate(q.validUntil, w)));
   $('notice').textContent = notices.join(' ');
 
   const qty = {}; // the last quantity the client typed that fits, per item
@@ -35,7 +37,7 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
   const summary = $('summary');
   const refresh = () => {
     const kind = root.querySelector('input[name="ql-reply"]:checked').value;
-    $('note-label').textContent = { accept: 'Note (optional)', changes: 'What would you like changed?', decline: 'Reason (optional)' }[kind];
+    $('note-label').textContent = { accept: w.note, changes: w.noteChanges, decline: w.noteDecline }[kind];
     summary.value = buildReply(q, selection(), { kind, name: $('name').value, note: $('note').value, when: showDate(localToday()) });
     if (/^[^\s@?&,;:<>"]+@[^\s@?&,;:<>"]+$/.test(q.from.email)) {
       const subject = `${{ accept: 'Acceptance of', changes: 'Changes wanted to', decline: 'Declined:' }[kind]} quote ${q.number}`;
@@ -59,7 +61,7 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
     if (ok) qty[it.id] = typed;
     const inForce = qtyOf(it, { qty });
     e.target.setAttribute('aria-invalid', String(!ok));
-    root.querySelector(`[data-qty-msg="${it.id}"]`).textContent = ok ? '' : `Enter ${it.qtyStep === 1000 ? 'a whole number' : 'a quantity'} from ${qtyRange(it)}. The total still uses ${qtyText(inForce, it.unit)}.`;
+    root.querySelector(`[data-qty-msg="${it.id}"]`).textContent = ok ? '' : w.badQuantity(it.qtyStep === 1000, qtyRange(it, w), qtyText(inForce, it.unit));
     root.querySelector(`[data-amount="${it.id}"]`).textContent = formatMoney(lineNet(it, inForce), q.currency);
     const each = root.querySelector(`[data-price="${it.id}"]`);
     if (each) each.textContent = formatMoney(priceAt(it, inForce), q.currency);
@@ -73,7 +75,7 @@ export function mountQuote(root, q, { expectedChecksum = '', onChoice = () => {}
       summary.focus(); summary.select();
       try { done = document.execCommand('copy'); } catch { /* handled below */ }
     }
-    $('copied').textContent = done ? 'Copied. Paste it into an email or message to the sender.' : 'Copying was blocked. The text is selected, so copy it by hand.';
+    $('copied').textContent = done ? w.copied : w.notCopied;
     if (!done) { summary.focus(); summary.select(); }
   });
 }

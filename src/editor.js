@@ -1,5 +1,6 @@
 import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, isTaxed, defaultSelection, saveToBook, itemLabel, REPLIES, trimSent, normalizeReplies } from './core.js';
 import { html, renderTape, showDate } from './render.js';
+import { LANGUAGES } from './words.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
@@ -70,7 +71,7 @@ export function startEditor(assets) {
   const localIso = (days = 0) => { const d = new Date(); d.setDate(d.getDate() + days); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const blank = () => ({
     number: nextNumber(q?.number || '', numbers()),
-    date: localIso(), validUntil: localIso(15), currency: q?.currency || 'INR', from: q?.from, logo: q?.logo, accent: q?.accent,
+    date: localIso(), validUntil: localIso(15), currency: q?.currency || 'INR', from: q?.from, logo: q?.logo, accent: q?.accent, language: q?.language,
     tax: { ...q?.tax, placeOfSupply: '', forceInter: false }, items: [{ kind: 'fixed' }], milestones: [], terms: q?.terms, roundTotal: q?.roundTotal,
   });
 
@@ -156,7 +157,9 @@ export function startEditor(assets) {
     form.innerHTML = String(html`<p class="sheet-name">Your copy<span>Fill this in. The client's sheet and the running total follow as you type.</span></p>
       <section class="issues" id="issues" aria-live="polite"></section>
       <section><h2>Quote</h2><div class="grid">${field('Title', 'title', { cls: 'w4' })}${field('Quote number', 'number', { cls: 'w2', max: 60 })}
-        ${field('Date', 'date', { type: 'date', cls: 'w2' })}${field('Valid until', 'validUntil', { type: 'date', cls: 'w2' })}${select('Currency', 'currency', Object.keys(CURRENCIES).map((c) => [c, c]), 'w2')}</div></section>
+        ${field('Date', 'date', { type: 'date', cls: 'w2' })}${field('Valid until', 'validUntil', { type: 'date', cls: 'w2' })}${select('Currency', 'currency', Object.keys(CURRENCIES).map((c) => [c, c]), 'w2')}
+        ${select('Language of the quote', 'language', Object.entries(LANGUAGES), 'w2')}</div>
+        ${q.language !== 'en' && html`<p class="hint">The headings and buttons on the client's quote are in ${LANGUAGES[q.language]}. What you type is not translated, and the summary the client sends back stays in English. This ${LANGUAGES[q.language]} wording has not been checked by a language reviewer, so read it before you send.</p>`}</section>
       ${partyFields('from', 'Your business', indian)}${partyFields('to', 'Client', indian)}
       <section><h2>Tax</h2><div class="grid">${select('Tax type', 'tax.mode', [['gst', 'Indian GST'], ['composition', 'Indian GST, composition scheme'], ['single', 'VAT, sales tax or other single tax'], ['none', 'No tax']], 'w6')}
         ${gst && html`${select('Place of supply', 'tax.placeOfSupply', stateOptions([[OUTSIDE_INDIA, 'Outside India (96)']]), 'w6')}${check('Use IGST even within one state (for example, a supply to an SEZ unit)', 'tax.forceInter')}

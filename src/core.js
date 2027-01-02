@@ -168,6 +168,7 @@ export function checkGstin(value) {
 
 // ---------- quote shape ----------
 
+const LANGUAGE_CODES = ['en', 'hi'];
 const text = (v, max = LIMITS.line) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
   // Drop control characters and the invisible marks that can reorder displayed text.
   .replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, max);
@@ -247,6 +248,7 @@ export function normalizeQuote(raw) {
     format: 'quotetick', version: 1,
     number: text(r.number, 60), title: text(r.title), date: isoDate(r.date), validUntil: isoDate(r.validUntil),
     currency: Object.hasOwn(CURRENCIES, r.currency) ? r.currency : 'INR',
+    language: oneOf(r.language, LANGUAGE_CODES, 'en'),
     accent: /^#[0-9a-f]{6}$/i.test(r.accent) ? r.accent.toLowerCase() : '#1f6f54',
     logo: typeof r.logo === 'string' && r.logo.length <= LIMITS.logo &&
       /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(r.logo) ? r.logo : '',
@@ -493,6 +495,7 @@ function withoutUnusedOptions(q) {
   const out = { ...q, tax: { ...q.tax } };
   if (!out.tax.inclusive) delete out.tax.inclusive;
   if (!out.tax.reverse) delete out.tax.reverse;
+  if (out.language === 'en') delete out.language;
   if (!out.packageGroups.length) delete out.packageGroups;
   out.items = q.items.map((it) => {
     const c = { ...it };

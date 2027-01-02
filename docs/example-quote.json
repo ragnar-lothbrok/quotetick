@@ -6,6 +6,7 @@
   "date": "2027-01-04",
   "validUntil": "2027-01-25",
   "currency": "INR",
+  "language": "en",
   "accent": "#1f6f54",
   "logo": "",
   "from": {

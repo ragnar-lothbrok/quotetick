@@ -28,6 +28,10 @@ There is one suite, run with `npm test`. It uses Node's built-in test runner.
 - `test/core.test.js`: money, rounding, tax splits, discounts, GSTIN, amount in words, checksum and the acceptance check.
 - `test/export.test.js`: the exported file, script injection, and the content security policy.
 - `test/backup.test.js`: the password-protected backup file, and restoring from it.
+- `test/book.test.js`, `test/replies.test.js`, `test/breaks.test.js`, `test/paste.test.js`: saved clients and items, client replies, price breaks, and pasted rows.
+- `test/store.test.js`: quote numbers, revisions, and two open tabs.
+- `test/gst-extras.test.js`: cess, reverse charge and the composition scheme.
+- `test/words.test.js`: every language has every wording, and nothing is left in English.
 - `test/docs.test.js`: the documentation pages agree with the code and load nothing from outside.
 
 There are no automated browser tests. If you change anything a person can see, also check it by hand:
@@ -38,7 +42,7 @@ There are no automated browser tests. If you change anything a person can see, a
 
 ## Code layout
 
-`src/core.js` holds all the logic and no browser code. `src/render.js` makes the markup. `src/viewer.js` runs inside an exported quote, and `src/editor.js` runs the editor. `src/backup.js` makes and opens backup files. `build.mjs` joins them into one page. The README has the full table.
+`src/core.js` holds all the logic and no browser code. `src/render.js` makes the markup, with its wording from `src/words.js`. `src/viewer.js` runs inside an exported quote, and `src/editor.js` runs the editor. `src/backup.js` makes and opens backup files. `build.mjs` joins them into one page. The README has the full table.
 
 ## Conventions
 
