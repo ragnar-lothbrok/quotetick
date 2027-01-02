@@ -31,7 +31,7 @@ export function makeAssets() {
 
 export function build() {
   const assets = makeAssets();
-  const js = wrap(['core.js', 'render.js', 'viewer.js', 'export.js', 'sample.js', 'backup.js', 'paste.js', 'editor.js'],
+  const js = wrap(['core.js', 'render.js', 'viewer.js', 'export.js', 'sample.js', 'backup.js', 'paste.js', 'store.js', 'editor.js'],
     `startEditor(${JSON.stringify(assets).replace(/</g, '\\u003c')});`);
   const css = read('docs/theme.css') + read('src/editor.css');
   // A page opened from a blob: address inherits this policy, so it also has to allow the quote file's own script and style.

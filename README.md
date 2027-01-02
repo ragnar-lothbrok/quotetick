@@ -29,7 +29,9 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **One file to send.** The exported quote is a single HTML file with no outside requests. The client can print it or save it as a PDF.
 - **Three ways to reply.** The client can accept, ask for changes or decline, and sends back a short text either way.
 - **A reply check.** Paste that text into the editor. An acceptance is compared with your own copy, line by line.
-- **A list of sent quotes.** See which ones are waiting, accepted, need changes or were declined, and open a copy of any of them.
+- **A list of sent quotes.** See which ones are waiting, accepted, need changes or were declined, and revise any of them.
+- **Numbers and revisions.** A new quote takes the next number. A revision of Q-14 becomes Q-14 R2, dated today.
+- **Undo.** Anything you remove can be put back until you change something else, including a whole draft.
 - **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
 - **Paste from a spreadsheet.** Copy rows from a spreadsheet or a CSV file and add them as items in one go.
 - **Saved clients and a price list.** Keep the clients and items you use often, or copy them from any other draft.
@@ -70,7 +72,7 @@ Saved entries stay in this browser until you remove them, even after the draft t
 
 ### Following the replies
 
-**More → Sent quotes** lists every quote you downloaded, newest first, with its total and the reply. When you paste a client's text into **Check a reply**, the entry is marked for you: accepted if everything agrees with your copy, or changes wanted or declined, with what the client wrote. You can also set it by hand, for a reply that came by phone. **Open a copy** starts a new draft from what you sent and leaves the sent quote as it was.
+**More → Sent quotes** lists every quote you downloaded, newest first, with its total and the reply. When you paste a client's text into **Check a reply**, the entry is marked for you: accepted if everything agrees with your copy, or changes wanted or declined, with what the client wrote. You can also set it by hand, for a reply that came by phone. **Revise** starts a new draft from what you sent, under the next revision number, and leaves the sent quote as it was.
 
 A request for changes or a decline is only a message. Its check code shows which quote it is about, and nothing is compared.
 
@@ -81,6 +83,14 @@ A request for changes or a decline is only a message. Its check code shows which
 With a heading row, the columns can be in any order. These headings are understood, among others: Name or Item or Particulars, Description, Quantity or Qty, Unit, Price or Rate, Tax rate or GST, HSN/SAC, and Discount. **A column called Rate is read as the price**, as it is in most price lists. Columns it does not know, such as a line total, are left out, and it names them. Without a heading row the order is name, description, quantity, unit, price, tax rate, HSN/SAC.
 
 If any cell cannot be read, nothing is added, and each problem is listed with its row. An item with no tax rate gets the rate of the last item on the quote, so check it.
+
+### Numbers, revisions and undo
+
+**New** and **Duplicate** fill in the next quote number: the last run of digits goes up by one, and a number you have already used is skipped. Change it if you number your quotes in another way. **More → Make a revision** keeps the number and adds R2, then R3, and so on. The revision is dated today and stays valid for as many days as the first version was.
+
+When you remove an item, a group, a milestone, a saved entry or a draft, **Undo** appears next to the message. It works until you change something else.
+
+You can have the editor open in two tabs. Each keeps its own open draft, and what you save in one appears in the other.
 
 ### Backing up every draft
 
@@ -224,6 +234,7 @@ flowchart LR
 - **Quote file**: the single HTML file the client opens. It holds the quote as markup, the quote data and a small script for options, quantities, totals, copy and print. Built by `src/export.js`; its script is `src/viewer.js` and its look is `src/quote.css`.
 - **Shared logic**: money, tax, GSTIN, words, checksum and acceptance in `src/core.js`; markup and escaping in `src/render.js`. Both pages use the same two files, so the preview and the sent file cannot differ.
 - **Backup**: the password-protected file of all drafts, in `src/backup.js`.
+- **Store**: what is kept in the browser, quote numbers, and keeping two open tabs in step, in `src/store.js`.
 - **Paste**: reads rows copied from a spreadsheet, in `src/paste.js`.
 - **Sample**: the made-up quote the editor starts with, in `src/sample.js`.
 - **Build script**: `build.mjs` joins the source files into `dist/index.html`, writes `dist/sample-quote.html`, `dist/sitemap.xml` and `dist/robots.txt`, and copies `docs/` into `dist/docs/`.
@@ -436,6 +447,7 @@ There is none. Quotetick has no settings file, no environment variables and no k
 | `src/editor.js`, `src/editor.html`, `src/editor.css` | The editor page. |
 | `src/quote.css` | The look of a quote, on screen and in print. |
 | `docs/theme.css` | The colours, type and spacing of the editor and the documentation pages, light and dark. |
+| `src/store.js` | What the browser keeps, quote numbers, and keeping two open tabs in step. |
 | `src/paste.js` | Reads rows copied from a spreadsheet. |
 | `src/sample.js` | The made-up sample quote. |
 | `src/backup.js` | The password-protected backup file. |

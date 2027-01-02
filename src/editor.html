@@ -33,6 +33,7 @@
   <div class="bar-actions">
     <button type="button" data-act="new">New</button>
     <details class="menu"><summary>More</summary><div>
+      <button type="button" data-act="revise">Make a revision</button>
       <button type="button" data-act="duplicate">Duplicate this draft</button>
       <button type="button" data-act="import">Import a draft or quote file</button>
       <button type="button" data-act="save-json">Save draft as JSON</button>
@@ -50,7 +51,7 @@
   <input type="file" id="import-file" accept=".json,.html,application/json,text/html" hidden>
 </header>
 <div class="tabs" role="group" aria-label="View"><button type="button" data-view="edit" aria-pressed="true">Edit</button><button type="button" data-view="preview" aria-pressed="false">Preview</button></div>
-<p id="status" role="status"></p>
+<div id="status"><span id="status-text" role="status"></span> <button type="button" id="undo" data-act="undo" hidden>Undo</button></div>
 <div class="work" data-show="edit">
   <form id="form" autocomplete="off" novalidate></form>
   <aside id="tape" class="tape" aria-label="Running total"></aside>

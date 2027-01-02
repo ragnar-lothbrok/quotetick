@@ -1,13 +1,11 @@
-import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection, normalizeBook, saveToBook, itemLabel, REPLIES, trimSent, normalizeReplies } from './core.js';
+import { CURRENCIES, STATES, OUTSIDE_INDIA, LIMITS, normalizeQuote, findIssues, parseScaled, unscale, formatMoney, quoteChecksum, checkAcceptance, roomFor, tooManyRows, clientChoices, itemChoices, qtyText, computeTotals, defaultSelection, saveToBook, itemLabel, REPLIES, trimSent, normalizeReplies } from './core.js';
 import { html, renderTape, showDate } from './render.js';
 import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
 import { BACKUP, sealBackup, openBackup, mergeBackup, looksLikeBackup } from './backup.js';
 import { readItems } from './paste.js';
-
-/** The saved colour choice: light, dark, or auto to follow the system. */
-export const themeChoice = (v) => (['light', 'dark'].includes(v) ? v : 'auto');
+import { themeChoice, readStore, takeOver, nextNumber, nextRevision } from './store.js';
 
 export function startEditor(assets) {
   const KEY = 'quotetick.v1';
@@ -21,27 +19,21 @@ export function startEditor(assets) {
   const page = document.createElement('div');
   shadow.append(page);
 
-  let store = { current: '', drafts: {}, sent: [], replies: {}, book: { clients: [], items: [] }, theme: 'auto' };
+  let store = readStore(null);
   let q;
 
   // ---------- storage ----------
   function load() {
     try {
-      const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && typeof s === 'object') {
-        for (const [id, d] of Object.entries(s.drafts || {})) if (/^d[a-z0-9]+$/.test(id)) store.drafts[id] = normalizeQuote(d);
-        store.sent = (Array.isArray(s.sent) ? s.sent : []).map((x) => normalizeQuote(x));
-        store.replies = normalizeReplies(s.replies, store.sent);
-        store.book = normalizeBook(s.book);
-        store.current = s.current;
-        store.theme = themeChoice(s.theme);
-      }
+      store = readStore(JSON.parse(localStorage.getItem(KEY)));
     } catch { say('Saved drafts could not be read, so this is a fresh start.', true); }
     if (!store.drafts[store.current]) store.current = Object.keys(store.drafts)[0] || '';
     if (!store.current) addDraft(sampleQuote());
     q = store.drafts[store.current];
   }
+  let following = false; // true while showing what another tab saved, which must not be saved back
   function save() {
+    if (following) return true;
     store.drafts[store.current] = q;
     try { localStorage.setItem(KEY, JSON.stringify(store)); return true; } catch {
       say('This browser could not save the draft. Use More, then Save draft as JSON, to keep a copy.', true);
@@ -59,12 +51,25 @@ export function startEditor(assets) {
     store.current = id;
     q = store.drafts[id];
   }
+  let undo = null; // the store as it was before the last removal, until something else changes
+  function dropUndo() { undo = null; byId('undo').hidden = true; }
+  /** Remove something, and offer to put it back. */
+  function removing(message, run) {
+    store.drafts[store.current] = q;
+    const before = JSON.stringify(store);
+    run();
+    say(message);
+    undo = before;
+    byId('undo').hidden = false;
+  }
+  const numbers = () => [...Object.values(store.drafts), ...store.sent].map((x) => x.number);
   function say(message, bad = false) {
-    byId('status').textContent = message;
+    byId('status-text').textContent = message;
     byId('status').className = bad ? 'bad' : '';
   }
   const localIso = (days = 0) => { const d = new Date(); d.setDate(d.getDate() + days); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const blank = () => ({
+    number: nextNumber(q?.number || '', numbers()),
     date: localIso(), validUntil: localIso(15), currency: q?.currency || 'INR', from: q?.from, logo: q?.logo, accent: q?.accent,
     tax: { ...q?.tax, placeOfSupply: '', forceInter: false }, items: [{ kind: 'fixed' }], milestones: [], terms: q?.terms, roundTotal: q?.roundTotal,
   });
@@ -225,6 +230,7 @@ export function startEditor(assets) {
   form.addEventListener('input', (e) => {
     const el = e.target;
     const path = el.dataset.p;
+    dropUndo();
     if (!path || el.tagName === 'SELECT') return;
     if (el.dataset.n) {
       const n = el.value.trim() === '' ? 0 : parseScaled(el.value, scale[el.dataset.n]());
@@ -236,6 +242,7 @@ export function startEditor(assets) {
   });
   form.addEventListener('change', async (e) => {
     const el = e.target;
+    dropUndo();
     if (el.dataset.logo !== undefined) return readLogo(el.files[0]);
     if (el.dataset.pick) {
       const it = q.items[el.dataset.pick];
@@ -266,6 +273,16 @@ export function startEditor(assets) {
     if (el.dataset.p === 'to.state' && !q.tax.placeOfSupply) q.tax.placeOfSupply = el.value;
     redraw();
   });
+  /** Start a draft from an earlier version, under the next revision number. */
+  function revise(from) {
+    const number = nextRevision(from.number, numbers());
+    const clean = normalizeQuote(from);
+    // Keep the validity as long as it was, counted from today.
+    const days = clean.date && clean.validUntil ? Math.max(0, Math.round((new Date(clean.validUntil) - new Date(clean.date)) / 864e5)) : null;
+    addDraft({ ...clean, number, date: localIso(), validUntil: days === null ? clean.validUntil : localIso(days) });
+    say(`This is a new draft${number && `, ${number}`}. The earlier version is not changed.`);
+    redraw();
+  }
   function copyFrom(el) {
     if (el.dataset.copy === 'client') {
       const found = clientChoices(store.drafts, store.current, store.book.clients).find((c) => c.key === el.value);
@@ -313,7 +330,7 @@ export function startEditor(assets) {
       <ul class="ledger">${rows.map(({ x, sum, reply }) => html`<li><span><strong>${x.number || 'No number'}</strong> ${x.to.name}<br><span class="hint">${[x.title, formatMoney(reply.total ?? computeTotals(x).total, x.currency), x.date && showDate(x.date),
         reply.status === 'waiting' && x.validUntil && x.validUntil < localIso() && 'past its valid date'].filter(Boolean).join(' · ')}</span>${reply.status !== 'waiting' && html`<br><span class="hint">${REPLIES[reply.status]}${reply.on && ' on ' + showDate(reply.on)}${reply.note && ': ' + reply.note}</span>`}</span>
         <label><span class="sr">Reply to ${x.number || x.to.name}</span><select data-reply="${sum}">${Object.entries(REPLIES).map(([k, label]) => html`<option value="${k}"${k === reply.status && html` selected`}>${label}</option>`)}</select></label>
-        <button type="button" data-act="sent-open" data-sum="${sum}" aria-label="Open a copy of ${x.number || x.to.name}">Open a copy</button>
+        <button type="button" data-act="sent-open" data-sum="${sum}" aria-label="Revise ${x.number || x.to.name}">Revise</button>
         <button type="button" data-act="sent-remove" data-sum="${sum}" aria-label="Remove ${x.number || x.to.name} from the list">Remove</button></li>`)}</ul>`);
     byId('sent-msg').textContent = message;
   }
@@ -356,11 +373,18 @@ export function startEditor(assets) {
 
   const actions = {
     new() { addDraft(blank()); say('Started a new quote with your business details.'); redraw(); },
-    duplicate() { addDraft(q); say('Duplicated. You are editing the copy.'); redraw(); },
+    duplicate() { addDraft({ ...q, number: nextNumber(q.number, numbers()) }); say('Duplicated, with the next quote number. You are editing the copy.'); redraw(); },
+    revise() { revise(q); },
+    undo() {
+      if (!undo) return;
+      store = readStore(JSON.parse(undo));
+      q = store.drafts[store.current];
+      dropUndo(); save(); drawBook(); drawSent(); redraw(); say('Put back.');
+    },
     sample() { addDraft(sampleQuote()); say('Added the sample quote.'); redraw(); },
     import() { byId('import-file').click(); },
     'save-json'() { const c = normalizeQuote(q); download(fileName(c, 'json'), 'application/json', JSON.stringify(c, null, 2)); },
-    delete() { doomed = store.current; byId('confirm-text').textContent = `"${byId('draft').selectedOptions[0].textContent}" will be removed from this browser. This cannot be undone.`; byId('confirm').returnValue = ''; byId('confirm').showModal(); },
+    delete() { doomed = store.current; byId('confirm-text').textContent = `"${byId('draft').selectedOptions[0].textContent}" will be removed from this browser. You can undo this until you change something else.`; byId('confirm').returnValue = ''; byId('confirm').showModal(); },
     export() {
       if (blocked()) return;
       const c = normalizeQuote(q);
@@ -414,21 +438,24 @@ export function startEditor(assets) {
     },
     sent() { drawSent(); byId('sent').showModal(); },
     'sent-open'(b) {
-      addDraft(sentBy(b.dataset.sum));
-      byId('sent').close(); say('Opened a copy as a new draft. The quote you sent is not changed.'); redraw();
+      byId('sent').close();
+      revise(sentBy(b.dataset.sum));
     },
     'sent-remove'(b) {
       const gone = sentBy(b.dataset.sum);
-      store.sent = store.sent.filter((x) => x !== gone);
-      store.replies = normalizeReplies(store.replies, store.sent);
-      save(); drawSent(`Removed ${gone.number || 'the quote'} from this list. A reply to it can no longer be checked here.`);
+      removing(`Removed ${gone.number || 'a quote'} from the sent quotes.`, () => {
+        store.sent = store.sent.filter((x) => x !== gone);
+        store.replies = normalizeReplies(store.replies, store.sent);
+      });
+      save(); drawSent(`Removed ${gone.number || 'the quote'} from this list. A reply to it can no longer be checked here. To put it back, close this and choose Undo.`);
     },
     book() { drawBook(); byId('book').showModal(); },
     'forget'(b) {
-      const [gone] = store.book[b.dataset.list].splice(Number(b.dataset.i), 1);
-      save(); drawBook(`Removed ${gone.name}. Quotes that use it are not changed.`); renderForm();
+      const gone = store.book[b.dataset.list][Number(b.dataset.i)];
+      removing(`Removed ${gone.name} from the saved list.`, () => store.book[b.dataset.list].splice(Number(b.dataset.i), 1));
+      save(); drawBook(`Removed ${gone.name}. Quotes that use it are not changed. To put it back, close this and choose Undo.`); renderForm();
     },
-    'remove-logo'() { q.logo = ''; redraw(); },
+    'remove-logo'() { removing('Removed the logo.', () => { q.logo = ''; }); redraw(); },
     'add-item'(b) {
       if (!roomFor(q.items)) return say(`A quote can have up to ${LIMITS.rows} items.`, true);
       const kind = b.dataset.kind;
@@ -460,7 +487,11 @@ export function startEditor(assets) {
       redraw();
       form.querySelector(`[data-item="${first}"] input`).focus();
     },
-    'remove-item'(b) { q.items.splice(Number(b.dataset.i), 1); q = store.drafts[store.current] = normalizeQuote(q); redraw(); },
+    'remove-item'(b) {
+      const gone = q.items[Number(b.dataset.i)];
+      removing(`Removed ${gone.name.trim() || 'an item'}.`, () => { q.items.splice(Number(b.dataset.i), 1); q = store.drafts[store.current] = normalizeQuote(q); });
+      redraw();
+    },
     'add-break'(b) {
       const it = q.items[Number(b.dataset.i)];
       if (it.breaks.length >= LIMITS.breaks) return say(`An item can have up to ${LIMITS.breaks} lower prices.`, true);
@@ -469,7 +500,7 @@ export function startEditor(assets) {
       redraw();
       form.querySelector(`[data-p="items.${b.dataset.i}.breaks.${it.breaks.length - 1}.from"]`).focus();
     },
-    'remove-break'(b) { q.items[Number(b.dataset.i)].breaks.splice(Number(b.dataset.n), 1); redraw(); },
+    'remove-break'(b) { removing('Removed a lower price.', () => q.items[Number(b.dataset.i)].breaks.splice(Number(b.dataset.n), 1)); redraw(); },
     up(b) {
       const i = Number(b.dataset.i);
       let j = i - 1;
@@ -486,7 +517,7 @@ export function startEditor(assets) {
       redraw();
       form.querySelector(`[data-p="milestones.${q.milestones.length - 1}.name"]`).focus();
     },
-    'remove-milestone'(b) { q.milestones.splice(Number(b.dataset.i), 1); redraw(); },
+    'remove-milestone'(b) { removing('Removed a milestone.', () => q.milestones.splice(Number(b.dataset.i), 1)); redraw(); },
     'add-group'() {
       if (q.packageGroups.length >= LIMITS.groups) return say(`A quote can have up to ${LIMITS.groups + 1} groups of packages.`, true);
       let n = 1;
@@ -496,9 +527,11 @@ export function startEditor(assets) {
       form.querySelector(`[data-p="packageGroups.${q.packageGroups.length - 1}.title"]`).focus();
     },
     'remove-group'(b) {
-      const [gone] = q.packageGroups.splice(Number(b.dataset.i), 1);
-      q.items = q.items.filter((it) => it.group !== gone.id);
-      q = store.drafts[store.current] = normalizeQuote(q);
+      removing(`Removed the group "${q.packageGroups[Number(b.dataset.i)].title}" and its packages.`, () => {
+        const [gone] = q.packageGroups.splice(Number(b.dataset.i), 1);
+        q.items = q.items.filter((it) => it.group !== gone.id);
+        q = store.drafts[store.current] = normalizeQuote(q);
+      });
       redraw();
     },
     backup() {
@@ -550,7 +583,10 @@ export function startEditor(assets) {
     const b = e.target.closest?.('button');
     if (menu.open && (b || !menu.contains(e.target))) menu.open = false;
     if (b?.dataset.view) show(b.dataset.view);
-    else if (b && Object.hasOwn(actions, b.dataset.act || '')) actions[b.dataset.act](b);
+    else if (b && Object.hasOwn(actions, b.dataset.act || '')) {
+      if (b.dataset.act !== 'undo') dropUndo();
+      actions[b.dataset.act](b);
+    }
   });
   byId('draft').addEventListener('change', (e) => {
     // Read the choice first: saving the open draft redraws this list with the old one selected.
@@ -570,11 +606,13 @@ export function startEditor(assets) {
   byId('theme').addEventListener('change', (e) => { store.theme = themeChoice(e.target.value); applyTheme(); save(); });
   byId('confirm').addEventListener('close', (e) => {
     if (e.target.returnValue !== 'yes') return;
-    delete store.drafts[doomed];
-    if (!store.drafts[store.current]) store.current = Object.keys(store.drafts)[0] || '';
-    q = store.drafts[store.current];
-    if (!q) addDraft(blank());
-    say('Draft deleted.'); redraw();
+    removing('Draft deleted.', () => {
+      delete store.drafts[doomed];
+      if (!store.drafts[store.current]) store.current = Object.keys(store.drafts)[0] || '';
+      q = store.drafts[store.current];
+      if (!q) addDraft(blank());
+    });
+    redraw();
   });
   byId('import-file').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -600,6 +638,23 @@ export function startEditor(assets) {
     byId(dialog).addEventListener('close', () => { for (const id of ids) byId(id).value = ''; });
   }
   window.addEventListener('pagehide', () => save());
+  // Another tab saved. Without this, the next save here would bring back what it deleted and lose what it added.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY || !e.newValue) return;
+    let theirs;
+    try { theirs = readStore(JSON.parse(e.newValue)); } catch { return; }
+    const typing = document.hasFocus();
+    store.drafts[store.current] = q;
+    store = takeOver(store, theirs, typing);
+    q = store.drafts[store.current];
+    dropUndo();
+    following = true;
+    if (typing) drawDrafts(); else redraw();
+    following = false;
+    applyTheme();
+    if (byId('sent').open) drawSent();
+    if (byId('book').open) drawBook();
+  });
 
   load();
   applyTheme();

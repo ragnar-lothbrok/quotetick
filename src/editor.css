@@ -32,7 +32,9 @@ a { color: var(--link); }
 .bar .menu > div :focus-visible { outline-color: var(--focus); }
 .tabs { display: none; }
 #status { margin: 0; }
-#status:not(:empty) { padding: 10px 24px; color: var(--good); background: var(--paper); border-bottom: 1px solid var(--line); font-weight: 600; }
+
+#status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 24px; color: var(--good); background: var(--paper); border-bottom: 1px solid var(--line); font-weight: 600; }
+#status:has(#status-text:empty) { padding: 0; border: 0; }
 #status.bad { color: var(--bad); }
 
 .work { display: grid; grid-template-columns: minmax(400px, 1fr) 236px minmax(0, 1.2fr); gap: 22px; padding: 0 24px 40px; max-width: 1680px; margin: 0 auto; align-items: start; }

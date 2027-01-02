@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { build, makeAssets, PAGES, sitemap, robots } from '../build.mjs';
-import { themeChoice } from '../src/editor.js';
+import { themeChoice } from '../src/store.js';
 import { renderTape } from '../src/render.js';
 import { computeTotals, normalizeQuote, formatMoney } from '../src/core.js';
 import { sampleQuote } from '../src/sample.js';

@@ -4,6 +4,9 @@ Newest first. Quotes and drafts from any earlier version keep working, and keep 
 
 ## January 2027
 
+- New quotes and duplicates take the next quote number, and a quote can be revised as R2, R3 and so on.
+- Undo for anything you remove, including a draft.
+- Fixed: with the editor open in two tabs, the last one to save could bring back a deleted draft or drop a new one.
 - Paste items from a spreadsheet or a CSV file.
 - Lower prices for larger quantities, on any item where the client can change the quantity.
 - The client can ask for changes or decline, as well as accept. Check an acceptance is now called Check a reply, and reads all three.
