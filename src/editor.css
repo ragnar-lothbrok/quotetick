@@ -124,6 +124,15 @@ dialog label + label { margin-top: 12px; }
 .ledger li > span:first-child { flex: 1 1 220px; }
 .ledger select { min-height: 40px; padding: 6px 8px; border: 1px solid var(--edge); background: var(--field); }
 #sent { width: min(820px, calc(100vw - 32px)); }
+#paste-rows { font: 13px/1.5 var(--figures); white-space: pre; overflow: auto; }
+#paste-out { margin-top: 12px; }
+#paste-out .err { color: var(--bad); font-weight: 600; margin-bottom: 4px; }
+#paste-out ul { margin: 0; padding-left: 20px; }
+.scroll { overflow-x: auto; }
+dialog table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+dialog th { text-align: left; border-bottom: 2px solid var(--ink); padding: 4px 10px 4px 0; }
+dialog td { border-bottom: 1px solid var(--rule); padding: 6px 10px 6px 0; }
+button:disabled { opacity: .55; cursor: not-allowed; text-decoration: none; }
 dialog h3 { margin: 16px 0 6px; font-size: 15px; }
 .row-actions .hint { margin: 0; align-self: center; }
 

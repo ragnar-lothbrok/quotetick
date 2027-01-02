@@ -86,6 +86,12 @@
   <div id="sent-list"></div>
   <div id="sent-msg" class="dialog-msg" role="status"></div>
   <div class="row-actions"><button value="close">Close</button></div></form></dialog>
+<dialog id="paste"><form method="dialog"><h2>Paste from a spreadsheet</h2>
+  <p>Copy rows from a spreadsheet, or paste a CSV. They are added to <span id="paste-where"></span>.</p>
+  <label>Rows<textarea id="paste-rows" rows="7" maxlength="300000" spellcheck="false" aria-describedby="paste-help"></textarea></label>
+  <p class="hint" id="paste-help">With a heading row, the columns can be in any order: Name, Description, Quantity, Unit, Price, Tax rate, HSN/SAC, Discount. Without one, they are read in the order name, description, quantity, unit, price, tax rate, HSN/SAC. A column called Rate is read as the price.</p>
+  <div id="paste-out" role="status"></div>
+  <div class="row-actions"><button type="button" class="primary" id="paste-go" data-act="run-paste">Add items</button><button value="close">Close</button></div></form></dialog>
 <dialog id="book"><form method="dialog"><h2>Saved clients and items</h2>
   <p>These are kept in this browser, apart from your drafts. Deleting a draft does not remove them.</p>
   <div id="book-list"></div>

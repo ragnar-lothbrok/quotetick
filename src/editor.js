@@ -4,6 +4,7 @@ import { mountQuote } from './viewer.js';
 import { buildQuoteFile, fileName } from './export.js';
 import { sampleQuote } from './sample.js';
 import { BACKUP, sealBackup, openBackup, mergeBackup, looksLikeBackup } from './backup.js';
+import { readItems } from './paste.js';
 
 /** The saved colour choice: light, dark, or auto to follow the system. */
 export const themeChoice = (v) => (['light', 'dark'].includes(v) ? v : 'auto');
@@ -121,9 +122,11 @@ export function startEditor(assets) {
   const rowsOf = (kind, groupId = '') => q.items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind && (it.group || '') === groupId);
   const copyItem = (kind) => html`<div class="grid">${copyPicker('item', 'Or copy one from the price list or another draft', itemChoices(store.drafts, store.current, q.currency, store.book.items), kind)}</div>`;
 
+  const pasteButton = (kind) => html`<button type="button" data-act="paste" data-kind="${kind}">Paste from a spreadsheet</button>`;
+
   function group(kind, title, add, hint) {
     return html`<section><h2>${title}</h2>${hint && html`<p class="hint">${hint}</p>`}${rowsOf(kind).map(([it, i]) => itemFields(it, i))}
-      <div class="row-actions"><button type="button" data-act="add-item" data-kind="${kind}">${add}</button></div>${copyItem(kind)}</section>`;
+      <div class="row-actions"><button type="button" data-act="add-item" data-kind="${kind}">${add}</button>${pasteButton(kind)}</div>${copyItem(kind)}</section>`;
   }
 
   function packageSections() {
@@ -132,7 +135,7 @@ export function startEditor(assets) {
     return html`<section><h2>Packages</h2><p class="hint">${more ? 'The client picks exactly one package from each group.' : 'The client picks exactly one of these.'}</p>
       ${(first.length > 0 || more) && html`<div class="grid">${field(more ? 'Heading of the first group' : 'Heading', 'packageTitle', { cls: 'w6' })}</div>`}
       ${first.map(([it, i]) => itemFields(it, i))}
-      <div class="row-actions"><button type="button" data-act="add-item" data-kind="package" data-group="">Add a package</button></div>${copyItem('package')}
+      <div class="row-actions"><button type="button" data-act="add-item" data-kind="package" data-group="">Add a package</button>${pasteButton('package')}</div>${copyItem('package')}
       ${q.packageGroups.map((g, n) => html`<div class="pgroup" data-group-box="${g.id}"><div class="grid">${field('Heading of this group', `packageGroups.${n}.title`, { cls: 'w6' })}</div>
         ${rowsOf('package', g.id).map(([it, i]) => itemFields(it, i))}
         <div class="row-actions"><button type="button" data-act="add-item" data-kind="package" data-group="${g.id}">Add a package to this group</button><button type="button" data-act="remove-group" data-i="${n}">Remove this group and its packages</button></div></div>`)}
@@ -314,6 +317,18 @@ export function startEditor(assets) {
         <button type="button" data-act="sent-remove" data-sum="${sum}" aria-label="Remove ${x.number || x.to.name} from the list">Remove</button></li>`)}</ul>`);
     byId('sent-msg').textContent = message;
   }
+  let pasteKind = 'fixed';
+  function drawPaste() {
+    const typed = byId('paste-rows').value;
+    const { items, problems, ignored } = readItems(typed, q.currency);
+    const over = q.items.length + items.length - LIMITS.rows;
+    if (over > 0) problems.unshift(`A quote can have up to ${LIMITS.rows} items. This is ${over} too many.`);
+    byId('paste-out').innerHTML = String(!typed.trim() ? '' : problems.length ? html`<p class="err">Nothing will be added until this is put right:</p><ul>${problems.slice(0, 8).map((x) => html`<li>${x}</li>`)}${problems.length > 8 && html`<li>And ${problems.length - 8} more.</li>`}</ul>`
+      : html`<div class="scroll"><table><thead><tr><th>Name</th><th>Quantity</th><th>Price each</th>${q.tax.mode !== 'none' && html`<th>Tax</th>`}</tr></thead><tbody>${items.slice(0, 6).map((it) => html`<tr><td>${it.name}</td><td>${qtyText(it.qty, it.unit)}</td><td>${formatMoney(it.price, q.currency)}</td>${q.tax.mode !== 'none' && html`<td>${it.rate === null ? 'not given' : unscale(it.rate, 2) + '%'}</td>`}</tr>`)}</tbody></table></div>
+        ${items.length > 6 && html`<p class="hint">And ${items.length - 6} more.</p>`}${ignored.length > 0 && html`<p class="hint">Columns left out: ${ignored.join(', ')}.</p>`}`);
+    byId('paste-go').textContent = items.length && !problems.length ? `Add ${items.length === 1 ? 'one item' : items.length + ' items'}` : 'Add items';
+    byId('paste-go').disabled = !items.length || problems.length > 0;
+  }
   function drawBook(note = '') {
     const list = (what, title, empty, label) => html`<h3>${title}</h3>${store.book[what].length ? html`<ul class="ledger">${store.book[what].map((x, i) => html`<li><span>${label(x)}</span><button type="button" data-act="forget" data-list="${what}" data-i="${i}" aria-label="Remove ${x.name}">Remove</button></li>`)}</ul>` : html`<p class="hint">${empty}</p>`}`;
     byId('book-list').innerHTML = String(html`${list('clients', 'Clients', 'None yet. Fill in a client on a quote and choose Save this client.', (p) => [p.name, p.contact].filter((s) => s.trim()).join(', '))}
@@ -425,6 +440,26 @@ export function startEditor(assets) {
       redraw();
       form.querySelector(`[data-item="${id}"] input`).focus();
     },
+    paste(b) {
+      pasteKind = b.dataset.kind;
+      byId('paste-where').textContent = { fixed: 'the included items', package: 'the packages', addon: 'the optional add-ons' }[pasteKind];
+      byId('paste-rows').value = '';
+      drawPaste();
+      byId('paste').showModal();
+    },
+    'run-paste'() {
+      const { items, problems } = readItems(byId('paste-rows').value, q.currency);
+      if (!items.length || problems.length || q.items.length + items.length > LIMITS.rows) return drawPaste();
+      const last = q.items.at(-1);
+      const first = newId(pasteKind);
+      for (const it of items) q.items.push(normalizeQuote({ items: [{ ...it, id: newId(pasteKind), kind: 'fixed', rate: it.rate ?? last?.rate ?? 0 }] }).items[0]);
+      for (const it of q.items.slice(-items.length)) Object.assign(it, { kind: pasteKind, selected: pasteKind === 'fixed' });
+      q = store.drafts[store.current] = normalizeQuote(q);
+      byId('paste').close();
+      say(`Added ${items.length === 1 ? 'one item' : items.length + ' items'}. ${q.tax.mode !== 'none' && items.some((it) => it.rate === null) ? 'Some had no tax rate, so check the rate on each.' : 'Check the prices.'}`);
+      redraw();
+      form.querySelector(`[data-item="${first}"] input`).focus();
+    },
     'remove-item'(b) { q.items.splice(Number(b.dataset.i), 1); q = store.drafts[store.current] = normalizeQuote(q); redraw(); },
     'add-break'(b) {
       const it = q.items[Number(b.dataset.i)];
@@ -531,6 +566,7 @@ export function startEditor(assets) {
     drawSent('Saved.');
     byId('sent').querySelector(`[data-reply="${sum}"]`).focus();
   });
+  byId('paste-rows').addEventListener('input', drawPaste);
   byId('theme').addEventListener('change', (e) => { store.theme = themeChoice(e.target.value); applyTheme(); save(); });
   byId('confirm').addEventListener('close', (e) => {
     if (e.target.returnValue !== 'yes') return;

@@ -31,6 +31,7 @@ The editor looks like an estimate book. Your copy is the yellow carbon sheet and
 - **A reply check.** Paste that text into the editor. An acceptance is compared with your own copy, line by line.
 - **A list of sent quotes.** See which ones are waiting, accepted, need changes or were declined, and open a copy of any of them.
 - **Drafts stay with you.** Drafts are kept in your browser, and you can save and import them as JSON.
+- **Paste from a spreadsheet.** Copy rows from a spreadsheet or a CSV file and add them as items in one go.
 - **Saved clients and a price list.** Keep the clients and items you use often, or copy them from any other draft.
 - **Light and dark.** The editor follows your system, or you can choose. The quote itself stays white paper.
 - **Backup.** Save every draft in one password-protected file and restore it in another browser.
@@ -72,6 +73,14 @@ Saved entries stay in this browser until you remove them, even after the draft t
 **More → Sent quotes** lists every quote you downloaded, newest first, with its total and the reply. When you paste a client's text into **Check a reply**, the entry is marked for you: accepted if everything agrees with your copy, or changes wanted or declined, with what the client wrote. You can also set it by hand, for a reply that came by phone. **Open a copy** starts a new draft from what you sent and leaves the sent quote as it was.
 
 A request for changes or a decline is only a message. Its check code shows which quote it is about, and nothing is compared.
+
+### Pasting items from a spreadsheet
+
+**Paste from a spreadsheet** sits next to the add button for included items, packages and add-ons. Copy the rows, paste them, and check the list it shows before you add them.
+
+With a heading row, the columns can be in any order. These headings are understood, among others: Name or Item or Particulars, Description, Quantity or Qty, Unit, Price or Rate, Tax rate or GST, HSN/SAC, and Discount. **A column called Rate is read as the price**, as it is in most price lists. Columns it does not know, such as a line total, are left out, and it names them. Without a heading row the order is name, description, quantity, unit, price, tax rate, HSN/SAC.
+
+If any cell cannot be read, nothing is added, and each problem is listed with its row. An item with no tax rate gets the rate of the last item on the quote, so check it.
 
 ### Backing up every draft
 
@@ -215,6 +224,7 @@ flowchart LR
 - **Quote file**: the single HTML file the client opens. It holds the quote as markup, the quote data and a small script for options, quantities, totals, copy and print. Built by `src/export.js`; its script is `src/viewer.js` and its look is `src/quote.css`.
 - **Shared logic**: money, tax, GSTIN, words, checksum and acceptance in `src/core.js`; markup and escaping in `src/render.js`. Both pages use the same two files, so the preview and the sent file cannot differ.
 - **Backup**: the password-protected file of all drafts, in `src/backup.js`.
+- **Paste**: reads rows copied from a spreadsheet, in `src/paste.js`.
 - **Sample**: the made-up quote the editor starts with, in `src/sample.js`.
 - **Build script**: `build.mjs` joins the source files into `dist/index.html`, writes `dist/sample-quote.html`, `dist/sitemap.xml` and `dist/robots.txt`, and copies `docs/` into `dist/docs/`.
 - **GitHub Actions workflow**: `.github/workflows/ci.yml` runs the tests and the build, then publishes `dist/` to GitHub Pages from the `main` branch.
@@ -426,6 +436,7 @@ There is none. Quotetick has no settings file, no environment variables and no k
 | `src/editor.js`, `src/editor.html`, `src/editor.css` | The editor page. |
 | `src/quote.css` | The look of a quote, on screen and in print. |
 | `docs/theme.css` | The colours, type and spacing of the editor and the documentation pages, light and dark. |
+| `src/paste.js` | Reads rows copied from a spreadsheet. |
 | `src/sample.js` | The made-up sample quote. |
 | `src/backup.js` | The password-protected backup file. |
 | `build.mjs` | Joins the source files into one page. |
